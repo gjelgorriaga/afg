@@ -88,6 +88,8 @@ CATALOG = [
  ("Sofá Costa","Muebles",29990,"Asiento profundo y tapizado neutro."),
 ]
 
+STATIC_IMAGE_EXTENSIONS = {".gif", ".jpeg", ".jpg", ".png", ".svg", ".webp"}
+
 
 def password_hash(password):
     return generate_password_hash(password, method="scrypt:131072:8:1")
@@ -149,6 +151,23 @@ def connect(path):
     return db
 
 
+def sync_static_images(db):
+    """Keep the bundled catalog images available in the database as well."""
+    photos = BASE / "static" / "photos"
+    if not photos.is_dir():
+        return
+    for photo in sorted(photos.iterdir()):
+        if not photo.is_file() or photo.suffix.lower() not in STATIC_IMAGE_EXTENSIONS:
+            continue
+        token = "static-" + photo.stem
+        data = photo.read_bytes()
+        row = db.execute("SELECT data FROM images WHERE token=?", (token,)).fetchone()
+        if row is None:
+            db.execute("INSERT INTO images(token,data) VALUES(?,?)", (token, data))
+        elif row[0] != data:
+            db.execute("UPDATE images SET data=? WHERE token=?", (data, token))
+
+
 def create_app(db_path=None):
     app = Flask(__name__)
     if os.environ.get("RAILWAY_ENVIRONMENT"):
@@ -194,6 +213,7 @@ def create_app(db_path=None):
             for i, (name, category, price, desc) in enumerate(CATALOG, 1):
                 db.execute("INSERT INTO products VALUES(?,?,?,?,?,?,?,1,?,NULL)",
                            (i, name, category, desc, price, (i*7)%13+2, price*6//10, i))
+        sync_static_images(db)
 
     @app.errorhandler(Exception)
     def handle_error(exc):
