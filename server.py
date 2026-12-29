@@ -758,13 +758,29 @@ def snapshot():
     return state
 
 
+# La aplicación se crea al importar cuando Railway entrega los tres secretos.
+# La ejecución local sigue usando la configuración interactiva de configure_admin().
+app = None
+if os.environ.get("RAILWAY_ENVIRONMENT"):
+    if not all(name in os.environ for name in ("AFG_ADMIN_EMAIL", "AFG_ADMIN_PASSWORD", "AFG_ADMIN_TOTP")):
+        raise RuntimeError("Railway requiere AFG_ADMIN_EMAIL, AFG_ADMIN_PASSWORD y AFG_ADMIN_TOTP")
+    app = create_app()
+
+
 if __name__ == "__main__":
     from waitress import serve
     from threading import Timer
     if os.name == "posix":
         os.umask(0o077)
     app = create_app()
-    print("Tienda local http://127.0.0.1:8080/ · Administración http://127.0.0.1:8080/admin")
-    print("Pagos simulados. Para detener la tienda, presioná Ctrl+C.")
-    Timer(1, lambda: webbrowser.open("http://127.0.0.1:8080/")).start()
-    serve(app,host="127.0.0.1", port=8080, max_request_body_size=21*MIB+1, max_request_header_size=32768)
+    if os.environ.get("RAILWAY_ENVIRONMENT"):
+        host = "0.0.0.0"
+        port = int(os.environ.get("PORT", "8080"))
+        print("Tienda Railway en puerto", port)
+    else:
+        host = "127.0.0.1"
+        port = 8080
+        print("Tienda local http://127.0.0.1:8080/ · Administración http://127.0.0.1:8080/admin")
+        print("Pagos simulados. Para detener la tienda, presioná Ctrl+C.")
+        Timer(1, lambda: webbrowser.open("http://127.0.0.1:8080/")).start()
+    serve(app, host=host, port=port, max_request_body_size=21*MIB+1, max_request_header_size=32768)

@@ -12,3 +12,5 @@ generated_images/
 *.pem
 *.key
 admin.json
+.vscode/
+tempCodeRunnerFile.bat
