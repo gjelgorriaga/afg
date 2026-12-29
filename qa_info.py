@@ -29,7 +29,17 @@ def revisar_informacion(pagina, ancho):
         panel = pagina.locator("#panel " + contenido).first
         expect(panel).to_be_visible()
         expect(pagina.locator("#panelTitle")).to_contain_text(titulo)
-        expect(pagina.locator("#ask")).to_be_hidden()
+        expect(pagina.locator("#ask")).to_be_visible()
+        for selector in ("#ask", "#assistant"):
+            assert pagina.locator(selector).evaluate("""e=>{
+                const r=e.getBoundingClientRect();
+                return getComputedStyle(e).position==='fixed' &&
+                       Math.abs(innerWidth-r.right-14)<1 && Math.abs(innerHeight-r.bottom-14)<1
+            }"""), (ancho, selector)
+            if selector=="#ask":
+                pagina.click("#ask")
+        pagina.keyboard.press("Escape")
+        expect(panel).to_be_visible()
         assert panel.inner_text().strip()
         assert pagina.locator("dialog").evaluate("d=>d.scrollWidth<=d.clientWidth"), (ancho, titulo)
         if identificador == "about":

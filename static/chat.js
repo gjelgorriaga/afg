@@ -16,7 +16,7 @@
   });
   function mount() {
     const frame = panel.querySelector(".detail-frame");
-    const parent = dialog.open && frame ? dialog : document.body;
+    const parent = dialog.open ? dialog : document.body;
     if (launch.parentElement !== parent) parent.append(launch, chat);
     context = dialog.open && frame ? Number(frame.dataset.product) : null;
   }
@@ -46,6 +46,9 @@
     return choice;
   }
   function openInfo(id) {
+    if (!dialog.open) dialog.addEventListener("close",()=>{
+      if (!dialog.open) { mount(); launch.focus({preventScroll:true}); }
+    },{once:true});
     chat.hidePopover();
     launch.focus({preventScroll:true});
     document.querySelector('footer [data-info="'+id+'"]').click();
