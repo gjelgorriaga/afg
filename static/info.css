@@ -1,0 +1,96 @@
+footer [data-info] {
+  min-height: 44px;
+  text-align: left;
+}
+.story {
+  display: grid;
+  gap: 16px;
+  line-height: 1.6;
+}
+.story img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1.8;
+  object-fit: cover;
+  object-position: right center;
+  border-radius: 5px;
+}
+.story .kicker {
+  margin-top: 6px;
+  color: var(--muted);
+}
+.story h3 {
+  font-size: clamp(32px, 8vw, 39px);
+  line-height: 1.04;
+  text-wrap: balance;
+}
+.story .cta { margin-top: 5px }
+.faq .hint { padding-bottom: 14px }
+.faq details { border-top: 1px solid var(--line) }
+.faq details:last-child { border-bottom: 1px solid var(--line) }
+.faq summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 2px;
+  min-height: 52px;
+  font-weight: bold;
+  cursor: pointer;
+  list-style: none;
+}
+.faq summary::-webkit-details-marker { display: none }
+.faq summary::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  flex: none;
+  margin-right: 5px;
+  border: solid var(--green);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.faq details[open] summary::after { transform: rotate(225deg) }
+.faq details p {
+  padding: 0 10px 20px 2px;
+  line-height: 1.6;
+}
+.faq summary:hover { color: #805838 }
+dialog:has(.faq, .story) .panelHead h2 {
+  font-size: clamp(28px, 8vw, 36px);
+}
+
+footer {
+  display:grid;
+  grid-template-columns:2fr 1fr 1fr;
+  align-items:start;
+  row-gap:20px;
+  background:#efeee7;
+}
+footer .brand {width:fit-content}
+.foot-intro p {margin:14px 0 0;color:var(--muted);line-height:1.7}
+.foot-group {display:grid;justify-items:start}
+.foot-group h3 {font:600 14px DM, sans-serif; margin:0 0 6px}
+.foot-group :is(a,button) {min-height:44px;display:flex;align-items:center;text-align:left}
+.foot-group :is(a,button):hover {text-decoration:underline;text-underline-offset:4px}
+#foot-chat {color:var(--green);font-weight:bold}
+@media (max-width:800px) {
+  footer {grid-template-columns:1fr 1fr;column-gap:14px;padding-top:28px}
+  .foot-intro {grid-column:1/-1;display:flex;align-items:center;gap:16px}
+  .foot-intro p {font-size:12px;margin:0}
+  .foot-group :is(a,button) {padding-block:6px}
+}
+.story .example-note {padding:9px 12px;background:#f2ebdc;color:#67481c;border-radius:6px}
+.faq label {font-weight:bold}
+#faq-search {display:block;width:100%;font-size:16px;background:white;border:1px solid #828779;
+  padding:10px 12px;border-radius:7px;margin-top:6px;min-height:44px}
+.faq-tools {display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:14px}
+#faq-count {color:var(--muted)}
+#faq-expand,.faq-back {min-height:44px;text-decoration:underline;text-underline-offset:4px}
+#faq-empty .cta {margin-top:14px;padding:12px 14px}
+.faq summary {scroll-margin-top:135px}
+@media(max-height:440px) {
+  dialog:has(.faq, .story) .panelHead {padding-block:6px;margin-bottom:8px}
+  dialog:has(.faq, .story) .panelHead h2 {font-size:22px}
+  .faq summary {scroll-margin-top:65px}
+}

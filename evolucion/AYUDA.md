@@ -1,0 +1,31 @@
+# AFG Decoraciones · Ayuda al comprador
+
+Se verificaron 25 cambios distintos en Chromium local con una base efímera. Cada fila corresponde a una comprobación de `ciclos_ayuda.py`. Las regresiones de `qa_info.py` y `asistente.py` quedan fuera de este conteo. El asistente interpreta consultas mediante reglas locales y usa el inventario de la tienda. La prueba de carga en curso demora una lectura en el navegador de ensayo.
+
+| Ciclo | Crítica | Decisión | Verificación | Aprendizaje |
+|---|---|---|---|---|
+| 51 | El pie mezclaba identidad, ayuda y operaciones. | Agrupar enlaces en Tienda y Conocé AFG. | Dos grupos sin desborde a 320, 768 y 1360 px. Controles de al menos 44 px de alto. | Dos columnas permiten conservar la jerarquía en celular. |
+| 52 | Tras llegar al final había que subir manualmente. | Incluir Volver a la colección. | Al activarlo queda visible el título del catálogo. | La navegación de regreso evita perder tiempo en listas largas. |
+| 53 | El ícono flotante no explicaba su función a simple vista. | Agregar un acceso textual en el pie. | Al abrir enfoca la consulta. Escape devuelve el foco al acceso. | El punto de regreso depende de dónde se abrió el asistente. |
+| 54 | La aclaración del relato ficticio aparecía al final. | Mostrar un aviso antes de la foto. | A 320 px se ve la aclaración antes de la imagen. | El lector conoce el carácter de la historia antes de leerla. |
+| 55 | La transición de la historia a las preguntas perdía el origen. | Añadir regreso contextual. | Al volver, el botón de preguntas de la historia recupera el foco. | Un enlace entre paneles necesita ruta de vuelta. |
+| 56 | La lista exigía leer todas las preguntas. | Buscar en preguntas y respuestas ignorando tildes, espacios y mayúsculas. | «CÓMO   carrito» encuentra una pregunta por datos de ambas partes. | Una respuesta puede contener la palabra buscada. |
+| 57 | No se informaba cuántos resultados quedaban. | Agregar contador con estado accesible. | Al filtrar y limpiar, cambia entre 1 pregunta y 6 preguntas. | La cifra aclara el alcance del filtro. |
+| 58 | Una búsqueda sin resultados dejaba la lista vacía. | Ofrecer una acción para restaurarla. | «bicicletas» muestra el aviso. Al restablecer, aparecen seis entradas y el campo recupera el foco. | La recuperación debe ser explícita. |
+| 59 | Comparar respuestas requería abrirlas de a una. | Expandir o contraer todas las visibles. | Filtrando por reserva se abren solo las coincidencias y luego se cierran. | Una acción grupal debe respetar los límites del filtro. |
+| 60 | En horizontal el encabezado dejaba poco espacio útil. | Reducir márgenes y cuerpo del encabezado en ventanas bajas. | La cabecera de preguntas ocupa menos de 80 px a 640 × 320. | Conviene adaptar por alto además de ancho. |
+| 61 | «Preguntas frecuentes» escrito se interpretaba como producto. | Abrir el panel de ayuda por texto. | La consulta muestra el buscador de preguntas. | Los atajos necesitan equivalentes escritos. |
+| 62 | «Cancelar pedido» recibía la respuesta genérica de seguimiento. | Priorizar la intención de cancelar. | La respuesta menciona Cancelar reserva y su vigencia. | La acción concreta debe preceder al tema general. |
+| 63 | El símbolo de peso puede resultar ambiguo. | Contestar las consultas de moneda. | La respuesta identifica pesos uruguayos y UYU. | Un símbolo aislado no identifica la moneda. |
+| 64 | No se explicaba dónde quedan los favoritos. | Aclarar el almacenamiento del navegador. | La respuesta indica «quedan en este navegador». | Explicitar el alcance evita esperar sincronización. |
+| 65 | «¿Quiénes son?» terminaba en la búsqueda de catálogo. | Vincular la consulta con Sobre nosotros. | Se muestra la historia al escribirla. | La información institucional requiere una intención propia. |
+| 66 | Los resultados a partir del sexto eran inaccesibles. | Agregar páginas de cinco resultados. | Objetos permite acceder a los nueve productos, incluido Florero Calma. | El límite de presentación puede convivir con el catálogo completo. |
+| 67 | El buscador trataba los importes como nombres. | Reconocer topes de precio en pesos enteros y separador de miles. | Jarrón Arena entra en «hasta $ 1.490» y queda fuera de «menos de 1490». | Un máximo inclusivo difiere de un límite estricto. |
+| 68 | Las consultas con stock podían incluir agotados. | Aplicar el filtro al inventario consultado. | Tras agotar Jarrón Arena en administración, «jarrones con stock» devuelve Jarrón Tierra y excluye Arena. | El dato relevante es la disponibilidad al consultar. |
+| 69 | El historial local seguía visible al reabrir la conversación. | Agregar Borrar conversación. | Desaparecen mensajes y resultados anteriores y el campo queda enfocado. | Un equipo compartido necesita un reinicio claro. |
+| 70 | Enviar parecía disponible con la consulta vacía. | Deshabilitarlo para entradas sin contenido. | Tres espacios y Enter no agregan mensajes. | El estado del control anticipa si se puede enviar. |
+| 71 | Al esperar la respuesta de inventario faltaba una señal de actividad. | Mostrar un estado temporal y bloquear el envío simultáneo. | Durante una lectura demorada se ve Consultando. Al terminar desaparece. | La espera debe distinguirse de una lista vacía. |
+| 72 | Una referencia larga podía extender un resultado fuera del chat. | Permitir cortes internos en los botones de resultados. | A 320 px un artículo con una secuencia de 83 letras entra sin desborde horizontal. | La caja del botón también necesita admitir cortes. |
+| 73 | Era fácil perder el comienzo de una lista extensa. | Posicionar la conversación al inicio del bloque de resultados. | A 640 × 320 el encabezado del bloque queda dentro del historial visible. | La primera coincidencia es la referencia para empezar a leer. |
+| 74 | El límite de la consulta era invisible. | Mostrar caracteres restantes en los últimos 30. | Con 173 caracteres quedan 7. Al vaciar desaparece el indicador. | Avisar cerca del máximo reduce ruido durante consultas breves. |
+| 75 | La cabecera y el formulario consumían demasiada altura en horizontal. | Compactar márgenes del chat en pantallas bajas. | A 640 × 320 el historial conserva al menos 180 px de alto y el cuadro queda dentro de la pantalla. | Se puede ganar espacio sin reducir el área táctil de envío. |

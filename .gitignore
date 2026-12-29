@@ -1,0 +1,14 @@
+instance/
+.venv/
+__pycache__/
+*.db
+*.sqlite*
+.env*
+
+.codex/
+generated_images/
+*.bundle
+*.zip
+*.pem
+*.key
+admin.json

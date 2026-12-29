@@ -1,0 +1,61 @@
+.badge {
+  color: #476148;
+  background: #eaf1e6;
+  border-radius: 14px;
+  font-size: 13px;
+  padding: 4px 10px;
+}
+.badge[data-status="reserved"] {background:#fff0cc;color:#75430a}
+.badge[data-status="paid"] {background:#e1f1fb;color:#164e71}
+.badge[data-status="shipped"] {background:#eee7fa;color:#593786}
+.badge[data-status="cancelled"] {background:#fce5e1;color:#883628}
+.badge[data-status="expired"] {background:#eae9e5;color:#494745}
+
+/* Compra, búsqueda y cuenta */
+.saved-stock,.qty-bound,.demo-reminder {color:#415a3a;font-size:14px}
+.undo,.cart-update,.empty-saved,.account-address {padding:14px;border-radius:9px;background:#e9eee4;color:#304a30}
+.undo {display:flex;align-items:center;justify-content:space-between;gap:12px}
+.undo .text {flex:none;min-height:44px;font-weight:bold}
+.cart-update {background:#fff0cf;color:#673b09}
+.cart-count {color:var(--muted);font-size:14px}
+.checkout-total {background:#eeece4;padding:16px;border-radius:8px;gap:8px;flex-wrap:wrap}
+.checkout-total strong:last-child,.line-total,.order-total {font-size:18px;font-variant-numeric:tabular-nums}
+.qty span:not(.stock-change) {min-width:20px;text-align:center;font-variant-numeric:tabular-nums}
+.qty .text {min-height:44px}
+.search-preview {display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+.search-preview strong {flex:1 0 100%;font-size:14px;color:var(--muted)}
+.room-choice,.refresh-order {min-height:44px;border:1px solid #9a9f8e;border-radius:24px;padding:8px 12px}
+.room-choice:hover,.refresh-order:hover {background:#eef0e7}
+.search-result {display:grid;width:100%;grid-template-columns:54px 1fr auto;gap:12px;align-items:center;text-align:left;overflow-wrap:anywhere;border-bottom:1px solid var(--line);padding-bottom:9px}
+.search-result img {width:54px;height:54px;border-radius:6px;object-fit:cover}
+.search-result small {font-size:14px;color:var(--muted)}
+.account-form .reveal {min-height:44px;align-self:flex-start}
+.account-address {overflow-wrap:anywhere;font-weight:bold}
+.order-line {display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.order-line span:last-child {font-variant-numeric:tabular-nums;margin-left:auto}
+.order-total {align-self:flex-end}
+.reservation.urgent {background:#fff0cf;color:#673b09;border-left:4px solid currentColor}
+
+/* Avisos de cambios confirmados por el servidor */
+.client-note, .session-notice, .order-update {
+  border-inline-start: 3px solid #926122;
+  padding: 12px 15px;
+  background: #fff2da;
+  color: #603b0e;
+  border-radius: 6px;
+  line-height: 1.55;
+}
+.client-note {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin-bottom: 18px;
+}
+.client-note button { min-height: 44px }
+#panel .cta[aria-busy=true], .account-form[aria-busy=true] .cta {
+  opacity: 1;
+  cursor: progress;
+  background: #57684f;
+}

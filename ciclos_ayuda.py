@@ -1,0 +1,177 @@
+"""Ciclos 51 a 75. Chromium local con datos de ejemplo y servicios efímeros."""
+import logging
+from playwright.sync_api import expect
+from estados import tienda
+
+
+def verificar(p, a):
+    vistos = []
+    def ok(n, nombre):
+        assert n == 51 + len(vistos)
+        vistos.append(n)
+        print(n, nombre, "OK", flush=True)
+    def tamaño(w, h=720):
+        p.set_viewport_size({"width":w,"height":h})
+    def cerrar():
+        p.keyboard.press("Escape")
+        expect(p.locator("dialog")).to_be_hidden()
+    def chat():
+        if not p.locator("#assistant").is_visible():
+            p.click("#ask")
+    def preguntar(texto):
+        chat()
+        caja.fill(texto)
+        caja.press("Enter")
+    def reiniciar():
+        chat()
+        p.click("#reset-thread")
+    caja = p.locator("#ask-form input")
+    hilo = p.locator("#thread")
+    buscar = p.locator("#faq-search")
+    faq = p.locator("footer [data-info=faq]")
+    about = p.locator("footer [data-info=about]")
+    enviar = p.locator("#ask-form button")
+
+    for width in [320, 768, 1360]:
+        tamaño(width)
+        assert p.locator("footer").evaluate("""e=> e.scrollWidth<=e.clientWidth &&
+            [...e.querySelectorAll('a,button')].every(x=>x.offsetHeight>=44)""")
+        assert p.locator(".foot-group").count() == 2
+    ok(51, "Pie agrupado y controles táctiles")
+    p.click('footer a[href="#coleccion"]')
+    expect(p.locator('#coleccion h2')).to_be_in_viewport()
+    ok(52, "Regreso al catálogo")
+    p.click("#foot-chat")
+    expect(caja).to_be_focused()
+    p.keyboard.press("Escape")
+    expect(p.locator("#foot-chat")).to_be_focused()
+    ok(53, "Acceso directo al asistente")
+    tamaño(320)
+    about.click()
+    nota = p.locator(".example-note")
+    expect(nota).to_be_in_viewport()
+    assert nota.bounding_box()["y"] < p.locator(".story img").bounding_box()["y"]
+    ok(54, "Aviso de ficción antes de la foto")
+    p.click(".story [data-info=faq]")
+    p.click(".faq-back")
+    expect(p.locator(".story [data-info=faq]")).to_be_focused()
+    cerrar()
+    ok(55, "Historia de ida y vuelta")
+    faq.click()
+    buscar.fill("CÓMO   carrito")
+    expect(p.locator(".faq details:visible")).to_have_count(1)
+    expect(p.locator(".faq details:visible summary")).to_contain_text("compra")
+    ok(56, "Búsqueda por pregunta y respuesta")
+    expect(p.locator("#faq-count")).to_have_text("1 pregunta")
+    buscar.fill("")
+    expect(p.locator("#faq-count")).to_have_text("6 preguntas")
+    ok(57, "Cantidad de coincidencias anunciada")
+    buscar.fill("bicicletas")
+    expect(p.locator("#faq-empty")).to_be_visible()
+    p.click("#faq-empty button")
+    expect(buscar).to_be_focused()
+    expect(p.locator(".faq details:visible")).to_have_count(6)
+    ok(58, "Recuperación sin coincidencias")
+    buscar.fill("reserva")
+    p.click("#faq-expand")
+    n = p.locator(".faq details:visible").count()
+    assert 1 < n < 6 and p.locator(".faq details[open]").count()==n
+    p.click("#faq-expand")
+    expect(p.locator(".faq details[open]")).to_have_count(0)
+    ok(59, "Expandir solo las preguntas visibles")
+    tamaño(640,320)
+    assert p.locator(".panelHead").bounding_box()["height"]<=80
+    cerrar()
+    ok(60, "Cabecera baja en apaisado")
+    tamaño(360)
+    preguntar("¿Preguntas frecuentes?")
+    expect(buscar).to_be_visible()
+    cerrar()
+    ok(61, "Consulta escrita de ayuda")
+    preguntar("¿Cómo cancelo un pedido?")
+    expect(hilo).to_contain_text("Cancelar reserva")
+    ok(62, "Prioridad de la cancelación")
+    preguntar("¿En qué moneda?")
+    expect(hilo).to_contain_text("pesos uruguayos (UYU)")
+    ok(63, "Identificación de moneda")
+    preguntar("¿Cómo guardo favoritos?")
+    expect(hilo).to_contain_text("quedan en este navegador")
+    ok(64, "Alcance de favoritos")
+    preguntar("¿Quiénes son?")
+    expect(p.locator(".story")).to_be_visible()
+    cerrar()
+    ok(65, "Historia accesible por texto")
+    reiniciar()
+    preguntar("Objetos")
+    p.get_by_role("button",name="Mostrar más",exact=True).click()
+    expect(hilo).to_contain_text("Florero Calma")
+    expect(hilo.locator("button").filter(has_text="· $")).to_have_count(9)
+    ok(66, "Acceso a resultados posteriores al quinto")
+    reiniciar()
+    preguntar("Jarrones hasta $ 1.490")
+    expect(hilo).to_contain_text("Jarrón Arena")
+    expect(hilo).not_to_contain_text("Jarrón Tierra")
+    preguntar("Jarrones por menos de 1490")
+    expect(hilo).to_contain_text("Probá con el nombre")
+    ok(67, "Presupuesto inclusivo y exclusivo")
+    a.evaluate("async()=>await api('admin/products',{id:1,stock:0})")
+    reiniciar()
+    preguntar("Mostrame jarrones con stock")
+    expect(hilo).to_contain_text("Jarrón Tierra")
+    expect(hilo).not_to_contain_text("Jarrón Arena")
+    ok(68, "Disponibilidad consultada en el servidor")
+    reiniciar()
+    expect(hilo.locator(".mine")).to_have_count(0)
+    expect(caja).to_be_focused()
+    expect(hilo).not_to_contain_text("Jarrón Tierra")
+    ok(69, "Borrado local de conversación")
+    caja.fill("   ")
+    expect(enviar).to_be_disabled()
+    caja.press("Enter")
+    expect(hilo.locator(".mine")).to_have_count(0)
+    ok(70, "No enviar espacios en blanco")
+    # Diferir una única lectura normal para observar la interfaz en tránsito.
+    cola=[]
+    def esperar(ruta):
+        cola.append(ruta)
+    p.route("**/api/catalog", esperar)
+    preguntar("Objetos")
+    expect(p.locator("#chat-status")).to_contain_text("Consultando")
+    expect(enviar).to_be_disabled()
+    p.wait_for_timeout(50)
+    assert cola
+    cola[0].continue_()
+    p.unroute("**/api/catalog", esperar)
+    expect(p.locator("#chat-status")).to_be_empty()
+    ok(71, "Indicador de consulta y fin de espera")
+    nombre="Vasija "+"M"*83
+    a.evaluate("async n=>await api('admin/products',{id:1,name:n})",nombre)
+    tamaño(320)
+    preguntar("Vasija")
+    fila=hilo.locator("button").filter(has_text="Vasija")
+    expect(fila).to_be_visible()
+    assert fila.evaluate("e=>e.scrollWidth<=e.clientWidth && e.parentElement.scrollWidth<=e.parentElement.clientWidth")
+    ok(72, "Nombre largo sin desborde")
+    tamaño(640,320)
+    reiniciar()
+    preguntar("Objetos")
+    primero=hilo.locator(".result-summary").first
+    expect(primero).to_be_visible()
+    assert primero.evaluate("""e=>{const r=e.getBoundingClientRect(),box=e.parentNode.getBoundingClientRect();
+        return r.top>=box.top-1 && r.bottom<=box.bottom+1}""")
+    ok(73, "Inicio de la página de resultados a la vista")
+    caja.fill("x"*173)
+    expect(p.locator("#chat-count")).to_have_text("7")
+    caja.fill("")
+    expect(p.locator("#chat-count")).to_be_empty()
+    ok(74, "Contador cerca del límite de caracteres")
+    assert hilo.bounding_box()["height"]>=180
+    assert p.locator("#assistant").evaluate("e=>e.getBoundingClientRect().bottom<=innerHeight&&e.getBoundingClientRect().top>=0")
+    ok(75, "Espacio útil en chat apaisado")
+    assert vistos == list(range(51,76))
+
+
+if __name__ == "__main__":
+    logging.getLogger("werkzeug").setLevel(logging.WARNING)
+    with tienda() as (comprador, admin):
+        verificar(comprador, admin)

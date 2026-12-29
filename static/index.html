@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="es-UY">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta
+      name="description"
+      content="AFG Decoraciones, selección de objetos, textiles y muebles para tu casa en Montevideo, Uruguay."
+    />
+    <title>AFG Decoraciones · Montevideo</title>
+    <link rel="preload" as="font" href="/static/fonts/CormorantGaramond_400Regular.woff" type="font/woff" crossorigin />
+    <link rel="stylesheet" href="/static/store.css" />
+    <script src="/static/store.js" defer></script>
+    <link rel="stylesheet" href="/static/pedidos.css" />
+    <link rel="stylesheet" href="/static/chat.css" />
+    <script src="/static/chat.js" defer></script>
+    <link rel="stylesheet" href="/static/info.css" />
+    <script src="/static/info.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#coleccion">Ir al catálogo</a>
+    <aside class="demo">Tienda de prueba · Compras simuladas sin cargos</aside>
+    <header>
+      <a class="brand" href="/" aria-label="AFG Decoraciones, inicio"
+        >AFG<span>Decoraciones</span></a
+      >
+      <nav aria-label="Principal">
+        <a href="#coleccion">Colección</a
+        ><button data-open="categories" aria-haspopup="dialog">
+          Categorías <i data-icon="down"></i></button
+        ><button data-open="orders" aria-haspopup="dialog">Mis pedidos</button>
+      </nav>
+      <div class="tools">
+        <button data-open="search" aria-label="Buscar" aria-haspopup="dialog" title="Buscar productos">
+          <i data-icon="search"></i>
+        </button>
+        <button data-open="account" aria-label="Mi cuenta" aria-haspopup="dialog" title="Mi cuenta">
+          <i data-icon="user"></i>
+        </button>
+        <button data-open="favorites" aria-label="Favoritos" aria-haspopup="dialog" title="Favoritos">
+          <i data-icon="heart"></i>
+        </button>
+        <button data-open="cart" aria-label="Carrito" aria-haspopup="dialog" aria-describedby="cart-count" title="Carrito">
+          <i data-icon="bag"></i><span id="count">0</span>
+          <span id="cart-count" class="store-reader" aria-live="polite"></span>
+        </button>
+      </div>
+    </header>
+    <button id="myOrders" data-open="orders" hidden>Mis pedidos →</button>
+    <main>
+      <section class="hero">
+        <img src="/static/photos/hero.webp" fetchpriority="high" alt="" />
+        <div class="caption">
+          <div class="kicker">Montevideo · Uruguay</div>
+          <h1>Una casa<br /><em>muy tuya.</em></h1>
+          <a href="#coleccion" class="cta light"
+            >Explorar colección <i data-icon="forward"></i
+          ></a>
+        </div>
+        <button id="room-look" type="button" hidden>Ideas para el living <span aria-hidden="true">↗</span></button>
+      </section>
+      <section id="coleccion" aria-labelledby="catalog-title" tabindex="-1">
+        <div class="head">
+          <h2 id="catalog-title">La colección</h2>
+          <label class="sort"
+            ><i data-icon="sort"></i
+            ><select id="sort" aria-label="Orden de productos">
+              <option value="all">Destacados</option>
+              <option value="low">Menor precio</option>
+              <option value="high">Mayor precio</option>
+              <option value="az">Nombre A–Z</option>
+              <option value="stock">Con stock primero</option>
+            </select></label
+          >
+        </div>
+        <div id="categories" role="group" aria-label="Filtrar por categoría"></div>
+        <div id="query"></div>
+        <p class="store-reader" id="results-count" role="status" aria-atomic="true"></p>
+        <div id="grid">Cargando la colección…</div>
+      </section>
+    </main>
+    <footer>
+      <div class="foot-intro">
+        <div class="brand">AFG<span>Decoraciones</span></div>
+        <p>Montevideo, Uruguay<br>Precios en pesos uruguayos</p>
+      </div>
+      <div class="foot-group">
+        <h3>Tienda</h3>
+        <a href="#coleccion">Volver a la colección</a>
+        <button data-open="orders">Mis pedidos</button>
+        <a href="/admin">Administración</a>
+      </div>
+      <div class="foot-group">
+        <h3>Conocé AFG</h3>
+        <button data-info="about" aria-haspopup="dialog">Sobre nosotros</button>
+        <button data-info="faq" aria-haspopup="dialog">Preguntas frecuentes</button>
+        <button id="foot-chat" popovertarget="assistant">Consultar al asistente</button>
+      </div>
+    </footer>
+    <!-- Textos editables de la demo. Reemplazar el relato ficticio antes de publicar. -->
+    <template id="about">
+      <section class="story">
+        <p class="hint example-note">Historia ficticia para esta tienda de prueba.</p>
+        <img src="/static/photos/hero.webp" alt="Un jarrón de cerámica y un cuenco sobre la mesa de un living" />
+        <div class="kicker">Montevideo, Uruguay</div>
+        <h3>Todo empezó con <em>una mesa.</em></h3>
+        <p>En el primer apartamento apenas entraban una mesa de madera y dos sillas. A la mañana, la mesa era escritorio. De tarde, se llenaba de tazas, libros y algún gajo en un frasco de vidrio.</p>
+        <p>De aquel rincón salió la idea de AFG Decoraciones. Nos gusta pensar qué lugar puede ocupar cada objeto en tu rutina, desde una lámpara para leer en la cama hasta una bandeja para llevar el mate al balcón.</p>
+        <button class="cta" data-info="faq">Preguntas frecuentes</button>
+      </section>
+    </template>
+    <template id="faq">
+      <section class="faq">
+        <p class="hint">Guía de la tienda de prueba</p>
+        <label for="faq-search">Buscar en preguntas y respuestas</label>
+        <input type="search" id="faq-search" placeholder="Ej. reserva, envío, moneda" maxlength="90">
+        <div class="faq-tools">
+          <span role="status" id="faq-count"></span>
+          <button id="faq-expand" type="button">Expandir todas</button>
+        </div>
+        <div id="faq-empty" hidden>
+          <p>Probá con otra palabra o volvé a la lista completa.</p>
+          <button type="button" class="cta">Ver todas las preguntas</button>
+        </div>
+        <details>
+          <summary>¿Cómo hago una compra de prueba?</summary>
+          <p>Agregá productos al carrito e ingresá a tu cuenta. Si todavía no tenés una, elegí «Crear cuenta» y usá un correo de ejemplo. Confirmá la reserva y elegí «Simular pago» en Mis pedidos.</p>
+        </details>
+        <details>
+          <summary>¿En qué moneda están los precios?</summary>
+          <p>Los precios están en pesos uruguayos. El total incluye los productos del carrito. En esta prueba no hay cobros ni se piden datos de tarjeta.</p>
+        </details>
+        <details>
+          <summary>¿Cuándo se reserva el stock?</summary>
+          <p>El carrito por sí solo no reserva unidades. Cuando confirmás el pedido, guardamos los productos durante 15 minutos. Si vence el plazo sin simular el pago, vuelven a estar disponibles.</p>
+        </details>
+        <details>
+          <summary>¿Cómo cancelo una reserva?</summary>
+          <p>Entrá en Mis pedidos y elegí «Cancelar reserva» mientras siga activa. Podés tener una reserva activa por vez.</p>
+        </details>
+        <details>
+          <summary>¿Hay envíos o retiro en persona?</summary>
+          <p>Los pedidos son de prueba. No se coordinan envíos, retiros ni devoluciones de productos reales.</p>
+        </details>
+        <details>
+          <summary>¿Dónde encuentro mis favoritos?</summary>
+          <p>Tocá el corazón de la parte superior de la tienda. Los favoritos se guardan en este navegador y no se sincronizan entre dispositivos.</p>
+        </details>
+      </section>
+    </template>
+    <dialog aria-labelledby="panelTitle">
+      <div class="panelHead">
+        <h2 id="panelTitle"></h2>
+        <button id="close" aria-label="Cerrar" autofocus>
+          <i data-icon="close"></i>
+        </button>
+      </div>
+      <div id="panel"></div>
+      <div id="error" role="alert"></div>
+    </dialog>
+    <button id="ask" popovertarget="assistant" aria-label="Abrir asistente" title="Preguntale a AFG">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a9 9 0 0 1-13 8L3 21l1.5-5A9 9 0 1 1 21 11.5Z M8 10h8m-8 4h5"/></svg>
+    </button>
+    <section id="assistant" popover aria-label="Asistente de AFG">
+      <div class="chat-top"><strong>Asistente AFG</strong>
+        <button id="reset-thread" type="button" aria-label="Borrar conversación" title="Borrar conversación">Borrar</button>
+        <button popovertarget="assistant" popovertargetaction="hide" aria-label="Cerrar asistente">×</button>
+      </div>
+      <div id="thread" role="log" aria-label="Conversación"></div>
+      <div id="chat-status" role="status"></div>
+      <form id="ask-form">
+        <input type="text" aria-label="Tu consulta" placeholder="Ej. ¿Hay jarrones?" maxlength="180" aria-describedby="chat-count" autocomplete="off" autofocus required />
+        <span id="chat-count"></span>
+        <button type="submit" aria-label="Enviar consulta" disabled>↑</button>
+      </form>
+    </section>
+  </body>
+</html>

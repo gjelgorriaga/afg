@@ -1,0 +1,61 @@
+"""Cinco verificaciones locales de interacción e integridad."""
+from estados import tienda
+from playwright.sync_api import expect
+import logging,secrets
+logging.getLogger('werkzeug').setLevel(logging.WARNING)
+with tienda() as (p,a):
+    p.set_viewport_size(dict(width=320,height=680))
+    q=p.locator
+    def close():
+        p.click("#close")
+        expect(q("dialog")).to_be_hidden()
+    def check(n):
+        assert p.evaluate("!state.orders.length && !state.cart.length && document.documentElement.scrollWidth<=innerWidth")
+        print(n,'OK',flush=True)
+    a.evaluate("async()=>await api('admin/products',{id:2,stock:0})")
+    p.click('[data-open=search]')
+    q('.room-choice').first.click()
+    assert p.evaluate("""()=>{const ids=state.products.filter(x=>x.stock>0 && /sofa|manta|almohadon|lampara|mesa auxiliar/.test(normalize(x.name))).map(x=>x.id);return !ids.includes(2)&&ids.length>4&&JSON.stringify(ids)===JSON.stringify([...document.querySelectorAll('.search-result')].map(x=>+x.dataset.view))}""")
+    assert 'disponibles'  in q('.search-preview strong').inner_text()
+    q('.search-preview .text').click()
+    assert q('.search-preview').get_attribute('data-room') is None
+    assert q('.room-choice').count()==3
+    close()
+    check(1)
+    p.click('[data-favorite="1"]')
+    a.evaluate("async()=>await api('admin/products',{id:1,stock:0})")
+    p.click('[data-open=favorites]')
+    expect(q('#panel .availability')).to_have_text('Agotado')
+    close()
+    assert p.evaluate("favorites.has(1)")
+    check(2)
+    p.click('[data-open=account]')
+    q('[name=password]').fill(secrets.token_urlsafe())
+    q('.reveal').click()
+    expect(q('[name=password]')).to_have_attribute('type','text')
+    p.evaluate("window.dispatchEvent(new Event('blur'))")
+    expect(q('[name=password]')).to_have_attribute('type','password')
+    expect(q('.reveal')).to_have_attribute('aria-pressed','false')
+    close()
+    check(3)
+    p.evaluate("async pw=>await api('register',{email:'cliente@example.org',password:pw})",secrets.token_urlsafe())
+    p.click('#ask')
+    q('#ask-form input').fill('Jarrón Arena')
+    q('#ask-form input').press('Enter')
+    expect(q('.chat-product')).to_have_count(1)
+    a.evaluate("async()=>await api('admin/products',{id:1,active:false})")
+    q('.chat-product').click()
+    expect(q('.chat-product')).to_be_disabled()
+    assert '$' not in q('.chat-product').inner_text() and not q('dialog').is_visible()
+    expect(q(".chat-product")).to_contain_text("Retirado del catálogo")
+    check(4)
+    q('#ask-form input').fill('borrador')
+    p.keyboard.press('Escape')
+    p.click('[data-open=account]')
+    p.get_by_text('Cerrar sesión',exact=True).click()
+    expect(q('dialog')).to_be_hidden()
+    p.click('#ask')
+    expect(q('#ask-form input')).to_have_value('')
+    assert not q('#thread .mine').count() and not p.evaluate('state.user')
+    assert p.request.get(p.url.split("#")[0]+"api/state").json()["user"] is None
+    check(5)

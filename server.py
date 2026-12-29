@@ -1,0 +1,602 @@
+"""AFG Decoraciones. Local demo. No payment network or public listener."""
+import getpass
+import hashlib
+import io
+import json
+import os
+import re
+import secrets
+import sqlite3
+import time
+import webbrowser
+from contextlib import closing
+from pathlib import Path
+
+import pyotp
+import qrcode
+from flask import Flask, abort, g, jsonify, request, send_file
+from PIL import Image, ImageOps, UnidentifiedImageError
+from werkzeug.exceptions import HTTPException
+from werkzeug.security import check_password_hash, generate_password_hash
+
+BASE = Path(__file__).resolve().parent
+DATA = BASE / "instance"
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS users (
+ id INTEGER PRIMARY KEY, email TEXT UNIQUE NOT NULL, password TEXT NOT NULL,
+ role TEXT NOT NULL, last_otp INTEGER DEFAULT -1);
+CREATE TABLE IF NOT EXISTS sessions (
+ sid TEXT PRIMARY KEY, csrf TEXT NOT NULL, uid INTEGER REFERENCES users,
+ started INTEGER, seen INTEGER);
+CREATE TABLE IF NOT EXISTS products (
+ id INTEGER PRIMARY KEY, name TEXT, category TEXT, description TEXT,
+ price INTEGER, stock INTEGER CHECK(stock >= 0), cost INTEGER, active INTEGER,
+ position INTEGER, image TEXT);
+CREATE TABLE IF NOT EXISTS specifications (
+ product_id INTEGER PRIMARY KEY REFERENCES products ON DELETE CASCADE,
+ dimensions TEXT NOT NULL, materials TEXT NOT NULL, care TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS images (
+ token TEXT PRIMARY KEY, data BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS cart (
+ owner TEXT, product_id INTEGER REFERENCES products, quantity INTEGER,
+ PRIMARY KEY(owner, product_id));
+CREATE TABLE IF NOT EXISTS orders (
+ id INTEGER PRIMARY KEY, uid INTEGER REFERENCES users, total INTEGER, status TEXT,
+ created_at INTEGER, expires_at INTEGER, items TEXT);
+CREATE INDEX IF NOT EXISTS customer_orders ON orders(uid,id DESC);
+CREATE INDEX IF NOT EXISTS cart_product ON cart(product_id);
+CREATE INDEX IF NOT EXISTS due ON orders(status, expires_at);
+CREATE TABLE IF NOT EXISTS audit (action TEXT, created_at INTEGER);
+CREATE TABLE IF NOT EXISTS attempts (ip TEXT, ts INTEGER);
+CREATE INDEX IF NOT EXISTS attempt_time ON attempts(ts);
+"""
+CATALOG = [
+ ("Jarrón Arena","Objetos",1490,"Cerámica mate de líneas orgánicas."),
+ ("Lámpara Alba","Iluminación",2890,"Luz cálida y textura natural."),
+ ("Almohadón Nube","Textiles",890,"Tejido suave con funda desmontable."),
+ ("Mesa auxiliar Olivo","Muebles",4690,"Madera clara para rincones de lectura."),
+ ("Espejo Sol","Objetos",3490,"Marco redondo de acabado natural."),
+ ("Manta Sierra","Textiles",1990,"Trama envolvente para el sofá."),
+ ("Silla Río","Muebles",5590,"Respaldo curvo y asiento cómodo."),
+ ("Vela Higo","Objetos",690,"Aroma suave de higo y madera."),
+ ("Lámpara Bruma","Iluminación",3790,"Pantalla que difunde la luz."),
+ ("Jarrón Tierra","Objetos",1790,"Terminación cálida y silueta escultórica."),
+ ("Canasto Junco","Objetos",1390,"Fibras trenzadas para ordenar la casa."),
+ ("Mesa Litoral","Muebles",8490,"Una superficie amplia en tonos naturales."),
+ ("Almohadón Duna","Textiles",990,"Relieve sutil para combinar texturas."),
+ ("Vaso Rocío","Objetos",390,"Vidrio de perfil sencillo."),
+ ("Bandeja Laurel","Objetos",1290,"Para servir y organizar pequeños objetos."),
+ ("Lámpara Ocaso","Iluminación",4490,"Luz de ambiente para la noche."),
+ ("Cuadro Horizonte","Objetos",2290,"Composición abstracta en tonos suaves."),
+ ("Alfombra Prado","Textiles",6290,"Trama baja y tacto suave."),
+ ("Florero Calma","Objetos",1190,"Boca estrecha para tallos largos."),
+ ("Sofá Costa","Muebles",29990,"Asiento profundo y tapizado neutro."),
+]
+
+
+def password_hash(password):
+    return generate_password_hash(password, method="scrypt:131072:8:1")
+
+
+def valid_text(value):
+    return isinstance(value, str) and not re.search(r"[\x00\ud800-\udfff]", value)
+
+
+def valid_email(value):
+    return isinstance(value, str) and len(value) <= 254 and re.fullmatch(
+        r"[a-z0-9._+%-]+@[a-z0-9.-]+\.[a-z]{2,63}", value)
+
+
+def code_counter(secret, value, now):
+    if not isinstance(value, str) or not re.fullmatch("[0-9]{6}", value):
+        return -1
+    otp = pyotp.TOTP(secret)
+    for counter in (now // 30, now // 30 - 1):
+        if secrets.compare_digest(otp.at(counter * 30), value):
+            return counter
+    return -1
+
+
+def configure_admin():
+    """Local-only bootstrap. Never ship passwords, OTP seeds or demo users."""
+    DATA.mkdir(mode=0o700, exist_ok=True)
+    path = DATA / "admin.json"
+    if path.exists():
+        return json.loads(path.read_text(encoding="utf-8"))
+    email = input("Correo de administración: ").strip().lower()
+    if not valid_email(email):
+        raise SystemExit("Correo inválido.")
+    password = getpass.getpass("Contraseña única (12 a 128 caracteres): ")
+    if not 12 <= len(password) <= 128 or password != getpass.getpass("Repetila: "):
+        raise SystemExit("Revisá la longitud y la confirmación.")
+    secret = pyotp.random_base32()
+    qr = qrcode.QRCode(border=2)
+    qr.add_data(pyotp.TOTP(secret).provisioning_uri(name=email, issuer_name="AFG Decoraciones"))
+    print("Escaneá con tu autenticador. Guardá la clave en un lugar seguro.")
+    try:
+        qr.print_ascii(invert=True)
+    except UnicodeError:
+        print("Usá la clave manual.")
+    print("Clave manual TOTP:", secret)
+    if code_counter(secret, input("Código de 6 dígitos: ").strip(), int(time.time())) < 0:
+        raise SystemExit("Código inválido. Volvé a iniciar.")
+    config = [email, password_hash(password), secret]
+    with path.open("x", encoding="utf-8") as out:
+        os.chmod(path, 0o600)
+        json.dump(config, out)
+    return config
+
+
+def connect(path):
+    db = sqlite3.connect(path, timeout=10)
+    db.row_factory = sqlite3.Row
+    db.execute("PRAGMA foreign_keys=ON")
+    return db
+
+
+def create_app(db_path=None):
+    app = Flask(__name__)
+    app.config.update(MAX_CONTENT_LENGTH=5 * 1024 * 1024,
+                      MAX_FORM_PARTS=3, TRUSTED_HOSTS=["localhost", "127.0.0.1"])
+    path = db_path or DATA / "store.sqlite3"
+    if any(k in os.environ for k in ("AFG_ADMIN_EMAIL", "AFG_ADMIN_PASSWORD", "AFG_ADMIN_TOTP")):
+        email = os.environ["AFG_ADMIN_EMAIL"].lower()
+        pwd = os.environ["AFG_ADMIN_PASSWORD"]
+        secret = os.environ["AFG_ADMIN_TOTP"]
+        if not valid_email(email) or not 12 <= len(pwd) <= 128 or len(secret) < 32:
+            raise ValueError("Configuración de administrador inválida")
+        pyotp.TOTP(secret).now()
+        hashed = password_hash(pwd)
+    else:
+        if db_path:
+            raise ValueError("Configurá las tres variables AFG_ADMIN para pruebas aisladas.")
+        email, hashed, secret = configure_admin()
+    Path(path).parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with closing(connect(path)) as db, db:
+        if os.name == "posix":
+            os.chmod(path, 0o600)
+        db.executescript(SCHEMA)
+        admin = db.execute("SELECT * FROM users WHERE role='admin'").fetchone()
+        if admin and admin["email"] != email:
+            raise ValueError("La base está asociada a otra cuenta de administración.")
+        if not admin:
+            db.execute("INSERT INTO users(email,password,role) VALUES(?,?,'admin')", (email, hashed))
+        else:
+            db.execute("UPDATE users SET password=? WHERE role='admin'", (hashed,))
+        # El servidor local se inicia una sola vez por proceso. Una copia
+        # restaurada no debe reactivar sesiones de clientes ni operadores.
+        db.execute("DELETE FROM sessions")
+        db.execute("DELETE FROM cart WHERE owner LIKE 's:%'")
+        if not db.execute("SELECT 1 FROM products").fetchone():
+            for i, (name, category, price, desc) in enumerate(CATALOG, 1):
+                db.execute("INSERT INTO products VALUES(?,?,?,?,?,?,?,1,?,NULL)",
+                           (i, name, category, desc, price, (i*7)%13+2, price*6//10, i))
+
+    @app.errorhandler(Exception)
+    def handle_error(exc):
+        if isinstance(exc, sqlite3.OperationalError) and getattr(exc, "sqlite_errorcode", 0) & 255 in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+            return jsonify(error="La tienda está ocupada. Volvé a intentar en unos segundos."), 503, {"Retry-After":"3"}
+        if isinstance(exc, HTTPException):
+            msg = exc.description if exc.description != type(exc).description else "Solicitud inválida."
+            return jsonify(error=msg), exc.code
+        app.logger.exception("Error interno")
+        return jsonify(error="Error interno. Volvé a intentar."), 500
+
+    @app.after_request
+    def protect(response):
+        response.headers.update({
+            "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data: blob:; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; "
+            "form-action 'self'; connect-src 'self'",
+            "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY",
+            "X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin",
+            "Cross-Origin-Opener-Policy": "same-origin",
+            "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+            "Cache-Control": "no-store",
+        })
+        if request.endpoint=="static" and response.status_code in (200,304):
+            response.headers["Cache-Control"]="public, max-age=0, must-revalidate"
+            if request.path.startswith(("/static/fonts/","/static/photos/")):
+                response.headers["Cache-Control"]="public, max-age=86400"
+        if response.status_code < 400 and g.get("token"):
+            response.set_cookie("afg_sid", g.token, httponly=True, samesite="Strict",
+                                secure=request.is_secure)
+        return response
+
+    @app.get("/")
+    def home():
+        return app.send_static_file("index.html")
+
+    @app.get("/admin")
+    @app.get("/admin/")
+    def admin_page():
+        return app.send_static_file("admin.html")
+
+    @app.get("/media/<token>")
+    def media(token):
+        with closing(connect(path)) as db:
+            now = int(time.time())
+            sid = digest(request.cookies.get("afg_sid", ""))
+            row = db.execute("""SELECT data FROM images JOIN products ON image='/media/' || token
+                                WHERE token=? AND (active=1 OR EXISTS(
+                                SELECT 1 FROM sessions s JOIN users u ON s.uid=u.id
+                                WHERE s.sid=? AND u.role='admin' AND seen>=? AND started>=?))""",
+                             (token,sid,now-900,now-43200)).fetchone()
+            if not row:
+                abort(404)
+            return send_file(io.BytesIO(row[0]), mimetype="image/jpeg")
+
+    @app.get("/api/catalog")
+    def public_catalog():
+        # No crear ni renovar sesiones cuando solo se necesita el catálogo.
+        with closing(connect(path)) as db, db:
+            g.db, g.now = db, int(time.time())
+            if db.execute("SELECT 1 FROM orders WHERE status='reserved' AND expires_at<=? LIMIT 1",(g.now,)).fetchone():
+                db.execute("BEGIN IMMEDIATE")
+                g.now = int(time.time())
+                expire_reservations()
+            return jsonify(products=rows("""SELECT p.id,p.name,p.category,p.description,
+                p.price,p.stock,p.image,s.dimensions,s.materials,s.care
+                FROM products p LEFT JOIN specifications s ON s.product_id=p.id
+                WHERE p.active=1 ORDER BY p.position"""))
+
+    @app.route("/api/<path:action>", methods=["GET", "POST"])
+    def api(action):
+        now = int(time.time())
+        post = request.method == "POST"
+        if post:
+            if request.headers.get("Origin", request.host_url.rstrip("/")) != request.host_url.rstrip("/"):
+                abort(403, "Origen inválido.")
+            if request.headers.get("Sec-Fetch-Site") in ("cross-site", "same-site"):
+                abort(403, "Origen inválido.")
+            if not action.endswith("/image") and (request.content_length or 0) > 65536:
+                abort(413)
+        elif action != "state":
+            abort(405)
+        with closing(connect(path)) as db, db:
+            # Serializar las reservas incluso con varios hilos de Waitress.
+            db.execute("BEGIN IMMEDIATE")
+            now = int(time.time())  # La espera por el bloqueo cuenta para el vencimiento.
+            g.db, g.now = db, now
+            cleanup()
+            sid = digest(request.cookies.get("afg_sid", ""))
+            row = db.execute("""SELECT s.*,u.email,u.role FROM sessions s
+                              LEFT JOIN users u ON s.uid=u.id WHERE s.sid=?""", (sid,)).fetchone()
+            if post and (not row or not secrets.compare_digest(row["csrf"].encode(),
+                                                     request.headers.get("X-CSRF-Token", "").encode())):
+                abort(403, "Sesión vencida. Recargá la página.")
+            if row:
+                db.execute("UPDATE sessions SET seen=? WHERE sid=?", (now, sid))
+                g.sid, g.csrf, g.uid, g.role, g.email = sid, row["csrf"], row["uid"], row["role"], row["email"]
+            else:
+                rotate(None)
+            if post:
+                if action.startswith("admin/") and g.role != "admin":
+                    abort(403, "Se requiere acceso de administración.")
+                if action.endswith("/image"):
+                    data = {}
+                else:
+                    data = request.get_json()
+                    if not isinstance(data, dict):
+                        abort(400)
+                if action in ("login", "register"):
+                    # Registrar los intentos incluso si falla la autenticación.
+                    ip = request.remote_addr or "local"
+                    if db.execute("SELECT count(*) FROM attempts WHERE ip=?", (ip,)).fetchone()[0] >= 20:
+                        abort(429, "Demasiados intentos. Esperá cinco minutos.")
+                    db.execute("INSERT INTO attempts VALUES(?,?)", (ip, now))
+                    db.commit()
+                    db.execute("BEGIN IMMEDIATE")
+                    if not db.execute("SELECT 1 FROM sessions WHERE sid=?", (g.sid,)).fetchone():
+                        abort(403)
+                    authenticate(action, data, secret, hashed)
+                else:
+                    mutate(action, data)
+            return jsonify(snapshot())
+    return app
+
+
+def digest(s):
+    return hashlib.sha256(s.encode()).hexdigest()
+
+
+def cleanup():
+    db = g.db
+    db.execute("DELETE FROM attempts WHERE ts<?", (g.now - 300,))
+    db.execute("""DELETE FROM sessions WHERE seen<? OR started<? OR
+               (uid IN (SELECT id FROM users WHERE role='admin') AND seen<?)""",
+               (g.now-3600, g.now-43200, g.now-900))
+    db.execute("DELETE FROM cart WHERE owner LIKE 's:%' AND substr(owner,3) NOT IN (SELECT sid FROM sessions)")
+    expire_reservations()
+
+
+def expire_reservations():
+    db = g.db
+    for order in db.execute("SELECT * FROM orders WHERE status='reserved' AND expires_at<=?", (g.now,)).fetchall():
+        release(order, "expired")
+
+
+def rotate(user):
+    if g.get("sid"):
+        g.db.execute("DELETE FROM sessions WHERE sid=?", (g.sid,))
+    g.token = secrets.token_urlsafe(32)
+    g.sid, g.csrf = digest(g.token), secrets.token_urlsafe(32)
+    g.uid, g.role, g.email = (user["id"], user["role"], user["email"]) if user else (None, None, None)
+    g.db.execute("INSERT INTO sessions VALUES(?,?,?,?,?)", (g.sid, g.csrf, g.uid, g.now, g.now))
+
+
+def owner():
+    return f"u:{g.uid}" if g.uid else "s:"+g.sid
+
+
+def authenticate(action, data, secret, dummy):
+    email, password = data.get("email"), data.get("password")
+    email = email.strip().lower() if isinstance(email, str) else ""
+    if not valid_email(email) or not isinstance(password, str) or not valid_text(password) or not 12 <= len(password) <= 128:
+        abort(400, "Usá un correo válido y una contraseña de 12 a 128 caracteres.")
+    db = g.db
+    user = db.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
+    if action == "register":
+        hashed = password_hash(password)
+        if user:
+            abort(409, "No se pudo crear la cuenta. Probá iniciar sesión.")
+        db.execute("INSERT INTO users(email,password,role) VALUES(?,?,'customer')", (email, hashed))
+        user = db.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
+    else:
+        if not check_password_hash(user["password"] if user else dummy, password) or not user:
+            abort(401, "Credenciales incorrectas.")
+        if user["role"] == "admin":
+            counter = code_counter(secret, data.get("otp"), g.now)
+            if counter <= user["last_otp"]:
+                abort(401, "Credenciales incorrectas o código ya usado.")
+            db.execute("UPDATE users SET last_otp=? WHERE id=?", (counter, user["id"]))
+            audit("Inicio de sesión de administración")
+    anon = owner() if not g.uid else None
+    rotate(user)
+    if anon:
+        db.execute("""INSERT OR REPLACE INTO cart SELECT ?,product_id,quantity
+                      FROM cart WHERE owner=?""", (owner(), anon))
+        db.execute("DELETE FROM cart WHERE owner=?", (anon,))
+
+
+def integer(value, low=0, high=10000000):
+    if type(value) is not int or not low <= value <= high:
+        abort(400, "Número fuera de rango.")
+    return value
+
+
+def audit(action):
+    g.db.execute("INSERT INTO audit VALUES(?,?)", (action, g.now))
+
+
+def release(order, status):
+    for item in json.loads(order["items"]):
+        g.db.execute("UPDATE products SET stock=stock+? WHERE id=?", (item["quantity"], item["product_id"]))
+    g.db.execute("UPDATE orders SET status=? WHERE id=?", (status, order["id"]))
+
+
+def checkout(expected_lines=None):
+    if not g.uid:
+        abort(401, "Iniciá sesión para reservar.")
+    if g.role != "customer":
+        abort(403, "Para reservar, ingresá con una cuenta de cliente.")
+    db = g.db
+    if db.execute("SELECT 1 FROM orders WHERE uid=? AND status='reserved'", (g.uid,)).fetchone():
+        abort(409, "Ya tenés una reserva pendiente.")
+    items = []
+    for row in db.execute("""SELECT product_id,quantity,name,price,cost FROM cart
+                           JOIN products ON products.id=product_id WHERE owner=?""", (owner(),)).fetchall():
+        if (type(row["price"]) is not int or row["price"] < 1 or
+                type(row["quantity"]) is not int or not 1 <= row["quantity"] <= 99):
+            abort(409, "Revisá los importes y cantidades antes de reservar.")
+        if db.execute("UPDATE products SET stock=stock-? WHERE id=? AND stock>=? AND active=1",
+                      (row["quantity"], row["product_id"], row["quantity"])).rowcount != 1:
+            abort(409, "Cambió el stock de un producto. Revisá tu carrito.")
+        items.append(dict(row))
+    if not items:
+        abort(400, "El carrito está vacío.")
+    if expected_lines is not None:
+        # La vista previa permite detectar diferencias. El servidor fija los importes.
+        pairs = sorted([i["product_id"],i["quantity"],i["price"]] for i in items)
+        if expected_lines != pairs:
+            abort(409,"El carrito cambió. Volvé a abrirlo para confirmar los importes actualizados.")
+    total = sum(i["price"]*i["quantity"] for i in items)
+    db.execute("""INSERT INTO orders(uid,total,status,created_at,expires_at,items)
+                 VALUES(?,?,'reserved',?,?,?)""", (g.uid,total,g.now,g.now+900,json.dumps(items)))
+    db.execute("DELETE FROM cart WHERE owner=?", (owner(),))
+
+
+def mutate(action, data):
+    db = g.db
+    if action == "cart" and set(data) != {"product_id", "quantity"}:
+        abort(400, "Revisá los campos del carrito.")
+    if action == "checkout" and data and set(data) != {"expected_lines"}:
+        abort(400, "Revisá los campos de la reserva.")
+    if data and (action == "logout" or action.startswith("orders/")):
+        abort(400, "Esta acción no acepta campos adicionales.")
+    if action == "logout":
+        rotate(None)
+    elif action == "cart":
+        pid = integer(data.get("product_id"), 1)
+        qty = integer(data.get("quantity"), 0, 99)
+        if qty:
+            if not db.execute("SELECT 1 FROM products WHERE id=? AND stock>=? AND active=1", (pid,qty)).fetchone():
+                abort(409, "Producto sin disponibilidad.")
+            db.execute("INSERT OR REPLACE INTO cart VALUES(?,?,?)", (owner(),pid,qty))
+        else:
+            db.execute("DELETE FROM cart WHERE owner=? AND product_id=?", (owner(),pid))
+    elif action == "checkout":
+        checkout(data.get("expected_lines"))
+    elif m := re.fullmatch(r"orders/([0-9]{1,12})/(pay|cancel)", action):
+        if not g.uid:
+            abort(401)
+        order = db.execute("SELECT * FROM orders WHERE id=?", (int(m[1]),)).fetchone()
+        if not order or (order["uid"] != g.uid and not (g.role=="admin" and m[2]=="cancel")):
+            abort(404, "Pedido no disponible.")
+        if order["status"] != "reserved":
+            abort(409, "Reserva vencida o ya procesada.")
+        if m[2] == "pay":
+            # Exclusivo de la demostración local. Reemplazar por conciliación del proveedor.
+            db.execute("UPDATE orders SET status='paid' WHERE id=?", (order["id"],))
+            audit(f"Pago simulado #{order['id']}")
+        else:
+            release(order,"cancelled")
+            audit(f"Cancelación #{order['id']}")
+    elif action == "admin/products":
+        save_product(data)
+    elif action == "admin/reorder":
+        ids = data.get("ids")
+        if not isinstance(ids,list) or any(type(x) is not int for x in ids) or sorted(ids) != [
+            p[0] for p in db.execute("SELECT id FROM products ORDER BY id")]:
+            abort(400, "La lista debe incluir todos los productos una sola vez.")
+        db.executemany("UPDATE products SET position=? WHERE id=?", enumerate(ids,1))
+        audit("Reordenamiento del catálogo")
+    elif m := re.fullmatch(r"admin/products/([0-9]{1,12})/image", action):
+        save_image(int(m[1]))
+    elif m := re.fullmatch(r"admin/orders/([0-9]{1,12})", action):
+        status = data.get("status")
+        if status not in ("shipped","delivered"):
+            abort(400)
+        prev = "paid" if status=="shipped" else "shipped"
+        if not db.execute("UPDATE orders SET status=? WHERE id=? AND status=?", (status,int(m[1]),prev)).rowcount:
+            abort(409, "Cambio de estado inválido.")
+        audit(f"Pedido #{m[1]} " + ("enviado" if status=="shipped" else "entregado"))
+    else:
+        abort(404)
+
+
+def save_product(data):
+    db = g.db
+    pid = data.get("id")
+    if pid is not None:
+        row = db.execute("SELECT * FROM products WHERE id=?", (integer(pid,1),)).fetchone()
+        if not row:
+            abort(404)
+        p = dict(row)
+        if "expected_stock" in data and p["stock"] != data["expected_stock"]:
+            abort(409, "Cambió el stock. Recargá antes de editar el producto.")
+    else:
+        p = dict(description="", category="Objetos", stock=0, cost=0, active=True)
+    keys = ("dimensions", "materials", "care")
+    if any(k in data for k in keys):
+        old = db.execute("SELECT dimensions, materials, care FROM specifications WHERE product_id=?", (pid,)).fetchone()
+        specs = [data.get(k, old[k] if old else "") for k in keys]
+        if any(not valid_text(v) or len(v)>limit for v,limit in zip(specs,(160,300,600))):
+            abort(400,"Revisá las medidas, los materiales y los cuidados.")
+    else:
+        specs = None
+    p.update(data)
+    for key, length in (("name",100),("description",1200),("category",60)):
+        if not valid_text(p.get(key)) or len(p[key])>length or (key!="description" and not p[key].strip()):
+            abort(400,"Revisá nombre, categoría y descripción.")
+        p[key] = p[key].strip()
+    for key in ("price", "stock", "cost"):
+        integer(p.get(key), int(key=="price"))
+    if "active" in data and type(data["active"]) is not bool:
+        abort(400)
+    if pid:
+        db.execute("""UPDATE products SET name=:name,category=:category,description=:description,
+                      price=:price,stock=:stock,cost=:cost,active=:active WHERE id=:id""", p)
+        if not p["active"]:
+            db.execute("DELETE FROM cart WHERE product_id=?", (pid,))
+        audit(f"Edición de producto #{pid}")
+    else:
+        pid = db.execute("""INSERT INTO products(name,category,description,price,stock,cost,active,position)
+                VALUES(:name,:category,:description,:price,:stock,:cost,:active,
+                (SELECT coalesce(max(position),0)+1 FROM products))""", p).lastrowid
+        audit(f"Alta de producto #{pid}")
+    if specs is not None:
+        db.execute("INSERT OR REPLACE INTO specifications(product_id,dimensions,materials,care) VALUES(?,?,?,?)",
+                   (pid, specs[0].strip(), specs[1].strip(), specs[2].strip()))
+
+
+def save_image(pid):
+    db = g.db
+    product = db.execute("SELECT image FROM products WHERE id=?", (pid,)).fetchone()
+    if not product:
+        abort(404)
+    upload = request.files.get("image")
+    if not upload:
+        abort(400,"Falta la foto.")
+    output = io.BytesIO()
+    try:
+        with Image.open(upload.stream, formats=("JPEG","PNG","WEBP")) as pic:
+            if pic.width*pic.height>16_000_000 or getattr(pic,"is_animated",False):
+                abort(400,"Usá imágenes fijas de hasta 16 megapíxeles.")
+            pic.thumbnail((1600,1600))
+            photo = ImageOps.exif_transpose(pic).convert("RGB")
+            photo.info.clear()
+            photo.save(output, "JPEG", quality=88)
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError, UnidentifiedImageError):
+        abort(400,"Foto inválida. Usá JPEG, PNG o WebP.")
+    token = secrets.token_hex(20)
+    db.execute("INSERT INTO images VALUES(?,?)", (token, output.getvalue()))
+    db.execute("UPDATE products SET image=? WHERE id=?", ("/media/"+token,pid))
+    if product["image"]:
+        db.execute("DELETE FROM images WHERE token=?", (product["image"].split("/")[-1],))
+    audit(f"Foto del producto #{pid}")
+
+
+def rows(sql, args=()):
+    return [dict(row) for row in g.db.execute(sql,args)]
+
+
+def snapshot():
+    admin = g.role == "admin"
+    products = rows("SELECT p.*,s.dimensions,s.materials,s.care FROM products p LEFT JOIN specifications s ON p.id=s.product_id WHERE p.active=1 OR ? ORDER BY p.position", (admin,))
+    if admin:
+        history=rows("""SELECT o.id,email,total,status,created_at,expires_at,items FROM orders o
+                        JOIN users u ON u.id=o.uid ORDER BY o.id DESC""")
+    elif g.uid:
+        history=rows("""SELECT o.id,email,total,status,created_at,expires_at,items FROM orders o
+                        JOIN users u ON u.id=o.uid WHERE o.uid=? ORDER BY o.id DESC""",(g.uid,))
+    else:
+        history=[]
+    state = dict(csrf=g.csrf,user=dict(email=g.email,role=g.role) if g.uid else None,
+                 products=products,cart=rows("SELECT product_id,quantity FROM cart WHERE owner=?",(owner(),)),
+                 orders=history)
+    reserved = {}
+    revenue = profit = paid = pending = 0
+    for order in state["orders"]:
+        # El estado de la maqueta jamás autoriza preparar un envío físico.
+        order["payment_mode"] = "simulation"
+        order["fulfillment_authorized"] = False
+        items = order["items"] = json.loads(order["items"])
+        if admin:
+            if order["status"]=="reserved":
+                pending += 1
+                for line in items:
+                    pid = line["product_id"]
+                    reserved[pid] = reserved.get(pid,0) + line["quantity"]
+            if order["status"] in ("paid","shipped","delivered"):
+                revenue += order["total"]
+                paid += 1
+                profit += sum((x["price"]-x["cost"])*x["quantity"] for x in items)
+        else:
+            for line in items:
+                del line["cost"]
+    for p in products:
+        p["active"] = bool(p["active"])
+        if admin:
+            p["reserved"] = reserved.get(p["id"],0)
+        else:
+            del p["cost"]
+    if admin:
+        count = g.db.execute("SELECT count(*) FROM users WHERE role='customer'").fetchone()[0]
+        state["metrics"] = dict(revenue=revenue,profit=profit,paid=paid,customers=count,reserved=pending,
+                                low_stock=sum(p["active"] and p["stock"]<=3 for p in products),
+                                average=round(revenue/paid) if paid else 0)
+        state["audit"] = rows("SELECT * FROM audit ORDER BY rowid DESC LIMIT 100")
+    return state
+
+
+if __name__ == "__main__":
+    from waitress import serve
+    from threading import Timer
+    if os.name == "posix":
+        os.umask(0o077)
+    app = create_app()
+    print("Tienda local http://127.0.0.1:8080/ · Administración http://127.0.0.1:8080/admin")
+    print("Pagos simulados. Para detener la tienda, presioná Ctrl+C.")
+    Timer(1, lambda: webbrowser.open("http://127.0.0.1:8080/")).start()
+    serve(app,host="127.0.0.1", port=8080, max_request_body_size=5*1024*1024+1, max_request_header_size=32768)
