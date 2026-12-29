@@ -856,3 +856,24 @@ input::placeholder, textarea::placeholder { color:var(--ink); opacity:1 }
 header nav > :hover, .text:hover, .item:hover .name { text-decoration:underline; text-underline-offset:4px }
 #error:not(:empty), .reservation.expired { border-left:4px solid var(--ink) }
 html {color:var(--ink);background:var(--cream);font-variant-emoji:text}
+
+/* La barra de escritorio se mantiene; el menú móvil usa el diálogo accesible existente. */
+.mobile-toggle {display:none}
+.mobile-menu {display:grid;gap:8px}
+.mobile-menu-link {display:flex;align-items:center;gap:14px;padding:14px 16px;min-height:48px;border:1px solid var(--ink);border-radius:8px;text-align:left;background:var(--cream);color:var(--ink)}
+.mobile-menu-link:hover {background:var(--accent)}
+.social-links {display:flex;gap:12px;margin-top:8px}
+.social-links a {display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border:1px solid currentColor;border-radius:50%}
+.policy {display:grid;gap:12px;line-height:1.55}
+.policy h3 {margin:8px 0 0;font-size:1.2rem}
+.policy a {text-decoration:underline;overflow-wrap:anywhere}
+.cart-expiry {padding:10px;background:var(--sand);color:var(--ink);border-radius:8px;font-weight:bold}
+.order-progress {display:flex;flex-wrap:wrap;gap:5px;list-style:none;padding:0;font-size:12px}
+.order-progress li {padding:6px 8px;border:1px dashed var(--ink);border-radius:6px}
+.order-progress .complete {background:var(--sand);border-style:solid}
+.order-progress [aria-current="step"] {background:var(--accent);font-weight:bold}
+@media(max-width:800px) {
+  header .tools {display:none}
+  .mobile-toggle {display:flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;gap:4px}
+  #mobile-count:not(:empty) {background:var(--accent);color:var(--ink);border-radius:10px;padding:2px 6px;font-size:12px}
+}

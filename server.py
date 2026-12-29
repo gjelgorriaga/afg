@@ -41,7 +41,7 @@ CREATE TABLE IF NOT EXISTS specifications (
 CREATE TABLE IF NOT EXISTS images (
  token TEXT PRIMARY KEY, data BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS cart (
- owner TEXT, product_id INTEGER REFERENCES products, quantity INTEGER,
+ owner TEXT, product_id INTEGER REFERENCES products, quantity INTEGER, expires_at INTEGER NOT NULL,
  PRIMARY KEY(owner, product_id));
 CREATE TABLE IF NOT EXISTS orders (
  id INTEGER PRIMARY KEY, uid INTEGER REFERENCES users, total INTEGER, status TEXT,
@@ -170,6 +170,11 @@ def create_app(db_path=None):
         if os.name == "posix":
             os.chmod(path, 0o600)
         db.executescript(SCHEMA)
+        # Los carritos de la versión anterior no descontaban stock.
+        if "expires_at" not in {col[1] for col in db.execute("PRAGMA table_info(cart)")}:
+            db.execute("DELETE FROM cart")
+            db.execute("ALTER TABLE cart ADD COLUMN expires_at INTEGER NOT NULL DEFAULT 0")
+        db.execute("CREATE INDEX IF NOT EXISTS cart_due ON cart(expires_at)")
         admin = db.execute("SELECT * FROM users WHERE role='admin'").fetchone()
         if admin and admin["email"] != email:
             raise ValueError("La base está asociada a otra cuenta de administración.")
@@ -180,7 +185,7 @@ def create_app(db_path=None):
         # El servidor local se inicia una sola vez por proceso. Una copia
         # restaurada no debe reactivar sesiones de clientes ni operadores.
         db.execute("DELETE FROM sessions")
-        db.execute("DELETE FROM cart WHERE owner LIKE 's:%'")
+        release_cart(db, "owner LIKE 's:%'")
         if not db.execute("SELECT 1 FROM products").fetchone():
             for i, (name, category, price, desc) in enumerate(CATALOG, 1):
                 db.execute("INSERT INTO products VALUES(?,?,?,?,?,?,?,1,?,NULL)",
@@ -245,10 +250,12 @@ def create_app(db_path=None):
         # No crear ni renovar sesiones cuando solo se necesita el catálogo.
         with closing(connect(path)) as db, db:
             g.db, g.now = db, int(time.time())
-            if db.execute("SELECT 1 FROM orders WHERE status='reserved' AND expires_at<=? LIMIT 1",(g.now,)).fetchone():
+            if (db.execute("SELECT 1 FROM orders WHERE status='reserved' AND expires_at<=? LIMIT 1",(g.now,)).fetchone()
+                    or db.execute("SELECT 1 FROM cart WHERE expires_at<=? LIMIT 1",(g.now,)).fetchone()):
                 db.execute("BEGIN IMMEDIATE")
                 g.now = int(time.time())
                 expire_reservations()
+                release_cart(db, "expires_at<=?", (g.now,))
             return jsonify(products=rows("""SELECT p.id,p.name,p.category,p.description,
                 p.price,p.stock,p.image,s.dimensions,s.materials,s.care
                 FROM products p LEFT JOIN specifications s ON s.product_id=p.id
@@ -325,8 +332,25 @@ def cleanup():
     db.execute("""DELETE FROM sessions WHERE seen<? OR started<? OR
                (uid IN (SELECT id FROM users WHERE role='admin') AND seen<?)""",
                (g.now-3600, g.now-43200, g.now-900))
-    db.execute("DELETE FROM cart WHERE owner LIKE 's:%' AND substr(owner,3) NOT IN (SELECT sid FROM sessions)")
+    release_cart(db, "expires_at<=? OR (owner LIKE 's:%' AND substr(owner,3) NOT IN (SELECT sid FROM sessions))", (g.now,))
     expire_reservations()
+
+
+def release_cart(db, where, args=()):
+    # Todas las condiciones son internas; seleccionar con parámetros.
+    modes = {"owner LIKE 's:%'": 1, "expires_at<=?": 2,
+             "expires_at<=? OR (owner LIKE 's:%' AND substr(owner,3) NOT IN (SELECT sid FROM sessions))": 3,
+             "owner=?": 4, "product_id=?": 5}
+    mode = modes[where]
+    value = args[0] if args else None
+    lines = db.execute("""SELECT owner,product_id,quantity FROM cart WHERE
+        (?=1 AND owner LIKE 's:%') OR (? IN (2,3) AND expires_at<=?)
+        OR (?=3 AND owner LIKE 's:%' AND substr(owner,3) NOT IN (SELECT sid FROM sessions))
+        OR (?=4 AND owner=?) OR (?=5 AND product_id=?)""",
+        (mode,mode,value,mode,mode,value,mode,value)).fetchall()
+    for line in lines:
+        db.execute("UPDATE products SET stock=stock+? WHERE id=?", (line["quantity"],line["product_id"]))
+        db.execute("DELETE FROM cart WHERE owner=? AND product_id=?", (line["owner"],line["product_id"]))
 
 
 def expire_reservations():
@@ -373,9 +397,18 @@ def authenticate(action, data, secret, dummy):
     anon = owner() if not g.uid else None
     rotate(user)
     if anon:
-        db.execute("""INSERT OR REPLACE INTO cart SELECT ?,product_id,quantity
-                      FROM cart WHERE owner=?""", (owner(), anon))
-        db.execute("DELETE FROM cart WHERE owner=?", (anon,))
+        # Conservar la cantidad mayor y el vencimiento más próximo sin duplicar unidades.
+        if g.role != "customer":
+            release_cart(db, "owner=?", (anon,))
+        else:
+            for line in db.execute("SELECT * FROM cart WHERE owner=?", (anon,)).fetchall():
+                existing = db.execute("SELECT * FROM cart WHERE owner=? AND product_id=?", (owner(),line["product_id"])).fetchone()
+                qty, end = line["quantity"], line["expires_at"]
+                if existing:
+                    db.execute("UPDATE products SET stock=stock+? WHERE id=?", (min(qty,existing["quantity"]),line["product_id"]))
+                    qty, end = max(qty,existing["quantity"]), min(end,existing["expires_at"])
+                db.execute("INSERT OR REPLACE INTO cart(owner,product_id,quantity,expires_at) VALUES(?,?,?,?)", (owner(),line["product_id"],qty,end))
+            db.execute("DELETE FROM cart WHERE owner=?", (anon,))
 
 
 def integer(value, low=0, high=10000000):
@@ -408,8 +441,7 @@ def checkout(expected_lines=None):
         if (type(row["price"]) is not int or row["price"] < 1 or
                 type(row["quantity"]) is not int or not 1 <= row["quantity"] <= 99):
             abort(409, "Revisá los importes y cantidades antes de reservar.")
-        if db.execute("UPDATE products SET stock=stock-? WHERE id=? AND stock>=? AND active=1",
-                      (row["quantity"], row["product_id"], row["quantity"])).rowcount != 1:
+        if not db.execute("SELECT 1 FROM products WHERE id=? AND active=1", (row["product_id"],)).fetchone():
             abort(409, "Cambió el stock de un producto. Revisá tu carrito.")
         items.append(dict(row))
     if not items:
@@ -446,14 +478,23 @@ def mutate(action, data):
     if data and (action == "logout" or action.startswith("orders/")):
         abort(400, "Esta acción no acepta campos adicionales.")
     if action == "logout":
+        release_cart(db, "owner=?", (owner(),))
         rotate(None)
     elif action == "cart":
         pid = integer(data.get("product_id"), 1)
         qty = integer(data.get("quantity"), 0, 99)
+        if g.role == "admin":
+            abort(403, "Usá una cuenta de cliente para comprar.")
+        existing = db.execute("SELECT quantity,expires_at FROM cart WHERE owner=? AND product_id=?", (owner(),pid)).fetchone()
+        previous = existing["quantity"] if existing else 0
+        delta = qty - previous
+        if qty and not db.execute("SELECT 1 FROM products WHERE id=? AND stock>=? AND active=1", (pid,max(0,delta))).fetchone():
+            abort(409, "Producto sin disponibilidad.")
+        if delta:
+            db.execute("UPDATE products SET stock=stock-? WHERE id=?", (delta,pid))
         if qty:
-            if not db.execute("SELECT 1 FROM products WHERE id=? AND stock>=? AND active=1", (pid,qty)).fetchone():
-                abort(409, "Producto sin disponibilidad.")
-            db.execute("INSERT OR REPLACE INTO cart VALUES(?,?,?)", (owner(),pid,qty))
+            db.execute("INSERT OR REPLACE INTO cart(owner,product_id,quantity,expires_at) VALUES(?,?,?,?)",
+                       (owner(),pid,qty,existing["expires_at"] if existing else g.now+900))
         else:
             db.execute("DELETE FROM cart WHERE owner=? AND product_id=?", (owner(),pid))
     elif action == "checkout":
@@ -529,7 +570,7 @@ def save_product(data):
         db.execute("""UPDATE products SET name=:name,category=:category,description=:description,
                       price=:price,stock=:stock,cost=:cost,active=:active WHERE id=:id""", p)
         if not p["active"]:
-            db.execute("DELETE FROM cart WHERE product_id=?", (pid,))
+            release_cart(db, "product_id=?", (pid,))
         audit(f"Edición de producto #{pid}")
     else:
         pid = db.execute("""INSERT INTO products(name,category,description,price,stock,cost,active,position)
@@ -672,7 +713,7 @@ def snapshot():
     else:
         history=[]
     state = dict(csrf=g.csrf,user=dict(email=g.email,role=g.role) if g.uid else None,
-                 products=products,cart=rows("SELECT product_id,quantity FROM cart WHERE owner=?",(owner(),)),
+                 products=products,cart=rows("SELECT product_id,quantity,expires_at FROM cart WHERE owner=?",(owner(),)),
                  orders=history)
     state["advice"] = rows("""SELECT a.id,u.email,a.budget,a.brief,a.reply,
                    (SELECT count(*) FROM advice_photos p WHERE p.advice_id=a.id) photos
@@ -681,7 +722,7 @@ def snapshot():
     preferences = rows("""SELECT d.order_id,d.method,d.address FROM delivery d JOIN orders o ON d.order_id=o.id
                           WHERE o.uid=? OR ?""",(g.uid,admin)) if g.uid else []
     delivery = {d.pop("order_id"):d for d in preferences}
-    reserved = {}
+    reserved = {p["product_id"]: p["units"] for p in rows("SELECT product_id,sum(quantity) units FROM cart GROUP BY product_id")} if admin else {}
     revenue = profit = paid = pending = 0
     for order in state["orders"]:
         # El estado de la maqueta jamás autoriza preparar un envío físico.

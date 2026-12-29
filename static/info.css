@@ -62,7 +62,7 @@ dialog:has(.faq, .story) .panelHead h2 {
 
 footer {
   display:grid;
-  grid-template-columns:2fr 1fr 1fr;
+  grid-template-columns:1.4fr 1fr 1.15fr 1fr;
   align-items:start;
   row-gap:20px;
   background:#F9EAC6;

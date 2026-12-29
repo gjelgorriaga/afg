@@ -15,6 +15,9 @@ try {
   );
 } catch {}
 const icons = {
+  menu: "M3 6h18M3 12h18M3 18h18",
+  instagram: "M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4Z M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z M17.5 6.5h.1",
+  whatsapp: "M21 11.5a9 9 0 0 1-13 8L3 21l1.5-5A9 9 0 1 1 21 11.5Z M8 7l2 3-1 1c1 2 2 3 4 4l1-1 3 2c-1 4-10 0-10-7Z",
   down: "M5 9l7 7 7-7",
   search: "M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0M16 16l5 5",
   user: "M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0",
@@ -275,7 +278,7 @@ function changeQuantity(id, q, action) {
     target?.focus({ preventScroll: true });
   });
 }
-const atLimit = p => p.stock > 0 && quantity(p.id) >= Math.min(99,p.stock);
+const atLimit = p => quantity(p.id) > 0 && (p.stock === 0 || quantity(p.id) >= 99);
 function add(p) {
   if (atLimit(p)) return api("state", null, cart);
   change(p.id, quantity(p.id) + 1);
@@ -312,7 +315,7 @@ function card(p) {
   heart.append(icon("heart"));
   const price = el("div", "priceLine");
   price.append(el("span", "", money(p.price)));
-  if (p.stock > 0) price.append(quickAdd(p));
+  if (p.stock > 0 || quantity(p.id)) price.append(quickAdd(p));
   article.append(link, heart, price);
   return article;
 }
@@ -371,6 +374,7 @@ function render() {
   const units = state.cart.reduce((sum, i) => sum + i.quantity, 0);
   const summary = units === 1 ? "1 unidad" : units + " unidades";
   $("#count").textContent = units > 99 ? "99+" : units;
+  $("#mobile-count").textContent = units ? String(Math.min(units,99))+(units>99?"+":"") : "";
   if ($("#cart-count").textContent !== summary) $("#cart-count").textContent = summary;
   $('header [data-open="cart"]').title = "Carrito · " + summary;
   const categoryKey=JSON.stringify([category,...new Set(state.products.map(p=>p.category))]);
@@ -452,10 +456,10 @@ function detail(p, navigate = true) {
   document.title = p.name + " · AFG Decoraciones";
   const buy = btn(
     atLimit(p) ? "Ver carrito" : p.stock ? "Agregar al carrito" : "Agotado",
-    () => { const live = state.products.find(item => item.id === p.id); if (live?.stock) add(live); },
+    () => { const live = state.products.find(item => item.id === p.id); if (live && (live.stock || quantity(live.id))) add(live); },
     "cta",
   );
-  buy.disabled = p.stock < 1;
+  buy.disabled = !p.stock && !quantity(p.id);
   const favorite = btn("", () => {
     toggle(p);
     updateFavorite();
@@ -598,18 +602,18 @@ function cart() {
       );
       continue;
     }
-    if (q<=p.stock) total += q * p.price;
+    total += q * p.price;
     const row = itemRow(p),
       controls = el("div", "qty");
     controls.dataset.quantity = p.id;
     controls.setAttribute("role","group");
     controls.setAttribute("aria-label","Cantidad de "+p.name);
-    if(q>1 && q<=p.stock) {
+    if(q>1) {
       row.querySelector(".hint").textContent=money(p.price)+" c/u";
       row.lastChild.append(el("strong","line-total",money(q*p.price)));
     }
     const plus = btn("+", () => changeQuantity(p.id, q + 1, "increase"), "increase", "Sumar una unidad");
-    plus.disabled = q >= Math.min(99,p.stock);
+    plus.disabled = q >= 99 || p.stock === 0;
     controls.append(
       btn("−", () => q===1 ? removeLine(p,q) : changeQuantity(p.id, q - 1, "decrease"), "decrease", "Restar una unidad"),
       el("span", "", q),
@@ -617,18 +621,8 @@ function cart() {
       btn("Quitar", () => removeLine(p,q), "text"),
     );
     row.lastChild.append(controls);
-    if (plus.disabled && q<=p.stock)
+    if (plus.disabled)
       row.lastChild.append(el("small","qty-bound",q===99 ? "Máximo por pedido" : "Todo el stock disponible en tu carrito"));
-    if (q > p.stock) {
-      const warning = el("span", "stock-change", p.stock
-        ? "Pediste " + q + (p.stock === 1 ? ", queda 1." : ", quedan " + p.stock + ".")
-        : "Agotado. Quitalo para continuar.");
-      warning.setAttribute("role","status");
-      controls.replaceChildren(warning);
-      if (p.stock) controls.append(btn("Ajustar a " + p.stock, () => change(p.id, p.stock), "adjust"));
-      controls.append(btn("Quitar", () => change(p.id, 0), "text"));
-      invalid = true;
-    }
     panel.append(row);
   }
   if (!state.cart.length) {
@@ -654,6 +648,15 @@ function cart() {
   }
   const units=state.cart.reduce((n,x)=>n+x.quantity,0);
   panel.prepend(el("div","cart-count",units===1?"1 unidad":units+" unidades"));
+  const expiration = Math.min(...state.cart.map(c=>c.expires_at));
+  const countdown = el("p","cart-expiry");
+  panel.prepend(countdown);
+  const update = () => {
+    const seconds=Math.max(0,Math.ceil(expiration-Date.now()/1000));
+    countdown.textContent=seconds?"Próximo vencimiento de carrito: "+Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0"):"Reserva de carrito vencida. Actualizando…";
+    if(!seconds && !busy) api("state",null,cart);
+  };
+  update(); tick=setInterval(update,1000);
   const sum = el("div", "priceLine checkout-total");
   sum.append(el("strong", "", invalid?"Subtotal disponible":"Total de productos"), el("strong", "", money(total)));
   panel.append(sum, hint("Esta prueba no incluye envíos."));
@@ -691,7 +694,7 @@ function cart() {
       cart();
       return;
     }
-    if(!state.user || shown!==signature() || state.cart.some(c=>c.quantity>state.products.find(p=>p.id===c.product_id)?.stock)) {
+    if(!state.user || shown!==signature()) {
       cart();
       const note=el("div","cart-update","El carrito cambió. Revisá los precios y las cantidades antes de confirmar.");
       note.setAttribute("role","alert");
@@ -719,7 +722,7 @@ function cart() {
   reserve.disabled = invalid;
   panel.append(
     hint(
-      "La reserva empieza al confirmar. El pago es simulado y no genera cargos.",
+      "Cada artículo está reservado 15 minutos al agregarlo. Confirmá el pedido para disponer de 15 minutos para el pago simulado.",
     ),
     reserve,
     btn("Seguir comprando", () => dialog.close(), "text"),
@@ -935,7 +938,7 @@ function orders() {
     shipped: "Enviado",
     delivered: "Entregado",
   };
-  show("Mis pedidos");
+  show("Mis pedidos",btn("Actualizar estado",()=>api("state",null,orders),"text"));
   if (!state.orders.length) panel.append(hint("Todavía no hiciste pedidos."),btn("Ver colección",()=>filter("",""),"cta empty-orders"));
   const timers = [];
   for (const o of state.orders) {
@@ -944,7 +947,19 @@ function orders() {
     const badge=el("span","badge",names[o.status] || o.status);
     badge.dataset.status=o.status;
     orderHeader.append(el("strong","","Pedido #"+o.id),badge);
-    row.append(orderHeader, hint(new Date(o.created_at * 1000).toLocaleString("es-UY", {timeZone:"America/Montevideo"})));
+    row.append(orderHeader);
+    if (["paid","shipped","delivered"].includes(o.status)) {
+      const steps=["Pago simulado","Preparación / despacho","Entregado"];
+      const current=["paid","shipped","delivered"].indexOf(o.status);
+      const progress=el("ol","order-progress");
+      steps.forEach((step,i)=>{
+        const li=el("li",i<=current?"complete":"",step);
+        if(i===current)li.setAttribute("aria-current","step");
+        progress.append(li);
+      });
+      row.append(progress);
+    }
+    row.append(hint(new Date(o.created_at * 1000).toLocaleString("es-UY", {timeZone:"America/Montevideo"})));
     for (const i of o.items) {
       const line=el("div","order-line");
       line.append(el("span","",i.quantity+" × "+i.name),el("span","",money(i.price*i.quantity)));
@@ -1014,7 +1029,17 @@ function orders() {
   }
   panel.append(btn("Volver a mi cuenta", account, "text"));
 }
+function mobileMenu() {
+  const list=el("div","mobile-menu");
+  const units=state.cart.reduce((sum,i)=>sum+i.quantity,0);
+  for (const [key,label,symbol] of [["search","Buscar","search"],["account","Mi cuenta","user"],["favorites","Favoritos","heart"],["cart","Carrito ("+units+")","bag"],["orders","Mis pedidos","forward"],["categories","Categorías","down"]]) {
+    const entry=btn(label,()=>actions[key](),"mobile-menu-link");
+    entry.prepend(icon(symbol)); list.append(entry);
+  }
+  show("Menú",list);
+}
 const actions = {
+  menu:()=>api("state",null,mobileMenu),
   search: () => api("state", null, () => search()),
   account,
   orders: () => api("state", null, orders),
@@ -1063,3 +1088,7 @@ function initialLoad() {
   });
 }
 initialLoad();
+setInterval(()=>{
+  if(document.hidden || busy || dialog.open) return;
+  api("state",null);
+},30000);

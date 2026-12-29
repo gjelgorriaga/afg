@@ -33,6 +33,7 @@
           Categorías <i data-icon="down"></i></button
         ><button data-open="orders" aria-haspopup="dialog">Mis pedidos</button>
       </nav>
+      <button class="mobile-toggle" data-open="menu" aria-label="Abrir menú" aria-haspopup="dialog"><i data-icon="menu"></i><span id="mobile-count"></span></button>
       <div class="tools">
         <button data-open="search" aria-label="Buscar" aria-haspopup="dialog" title="Buscar productos">
           <i data-icon="search"></i>
@@ -99,7 +100,17 @@
         <button data-studio>Asesoramiento</button>
         <a href="#coleccion">Volver a la colección</a>
         <button data-open="orders">Mis pedidos</button>
-        <a href="/admin">Administración</a>
+        <div class="social-links">
+          <a href="https://www.instagram.com/gelgorriaga/" target="_blank" rel="noopener noreferrer" aria-label="Instagram"><i data-icon="instagram"></i></a>
+          <a href="https://wa.me/123123123" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp (número provisional)"><i data-icon="whatsapp"></i></a>
+        </div>
+      </div>
+      <div class="foot-group">
+        <h3>Información de compra</h3>
+        <button data-info="changes">Política de cambios</button>
+        <button data-info="payments">Métodos de pago</button>
+        <button data-info="shipping">Política de envíos</button>
+        <button data-info="reservations">Entregas y reservas</button>
       </div>
       <div class="foot-group">
         <h3>Conocé AFG</h3>
@@ -143,7 +154,7 @@
         </details>
         <details>
           <summary>¿Cuándo se reserva el stock?</summary>
-          <p>El carrito por sí solo no reserva unidades. Cuando confirmás el pedido, guardamos los productos durante 15 minutos. Si vence el plazo sin simular el pago, vuelven a estar disponibles.</p>
+          <p>Al agregar un artículo al carrito, las unidades quedan apartadas por 15 minutos. Si las quitás o vence el plazo, vuelven a estar disponibles. Al confirmar el pedido disponés de otros 15 minutos para pagar.</p>
         </details>
         <details>
           <summary>¿Cómo cancelo una reserva?</summary>
@@ -155,10 +166,30 @@
         </details>
         <details>
           <summary>¿Dónde encuentro mis favoritos?</summary>
-          <p>Tocá el corazón de la parte superior de la tienda. Los favoritos se guardan en este navegador y no se sincronizan entre dispositivos.</p>
+          <p>Abrí Favoritos desde la cabecera o el menú del celular. Los favoritos se guardan en este navegador y no se sincronizan entre dispositivos.</p>
         </details>
       </section>
     </template>
+    <template id="changes"><section class="policy">
+      <p class="hint">Condiciones comerciales propuestas · tienda de prueba</p>
+      <h3>Cambios voluntarios</h3><p>Proponemos hasta 30 días desde la recepción, presentando el comprobante y el producto sin uso, sujeto a disponibilidad e informando cualquier diferencia de precio. Las condiciones finales se confirmarán antes de habilitar ventas.</p>
+      <h3>Compras a distancia</h3><p>Podés ejercer el derecho de retracto comunicando tu decisión por un medio verificable dentro de cinco días hábiles desde la contratación o recepción. El artículo debe conservarse sin uso, aunque podés abrir el embalaje para revisarlo. Corresponde la devolución inmediata de lo abonado. Si no se informó el derecho por escrito, el plazo no corre.</p>
+      <p>Si el producto llega dañado o presenta una falla, conservá el comprobante y contactá a AFG. Los derechos legales permanecen vigentes.</p>
+      <a href="https://www.gub.uy/ministerio-economia-finanzas/comunicacion/publicaciones/consumidor-tiene-derecho-dejar-sin-efecto-compraventa-hecha-web-haciendo" target="_blank" rel="noopener noreferrer">Información oficial de Defensa del Consumidor</a>
+    </section></template>
+    <template id="payments"><section class="policy">
+      <p class="hint">Compras simuladas</p><h3>Medios de pago</h3><p>Los importes se muestran en pesos uruguayos. Actualmente solo está habilitada la simulación de pago, sin cargos ni datos bancarios. Se propone incorporar Mercado Pago para tarjetas y otros medios que habilite el proveedor. Las condiciones, cuotas y medios reales se confirmarán antes de vender.</p>
+      <p>Podés descargar el comprobante PDF de prueba desde Mis pedidos. No tiene validez fiscal.</p>
+    </section></template>
+    <template id="shipping"><section class="policy">
+      <h3>Envíos por DAC</h3><p>Elegí envío por DAC e indicá dirección, localidad y departamento. El costo, la cobertura y el plazo dependen del destino y del tamaño del paquete. AFG confirmará el importe y las condiciones antes de cualquier envío real.</p>
+      <p>En esta versión podés registrar la preferencia. No hay despacho ni seguimiento de DAC conectado.</p><h3>Incidencias</h3><p>Si recibís el paquete dañado, guardá el embalaje y las fotos para comunicarlo al comercio.</p>
+    </section></template>
+    <template id="reservations"><section class="policy">
+      <h3>Reservas de stock</h3><p>Al agregar un artículo al carrito, sus unidades se apartan durante 15 minutos. Quitar artículos, cerrar sesión o dejar vencer el plazo libera las unidades. Aumentar la cantidad no reinicia el reloj del artículo. Confirmar el pedido abre una reserva de pago por 15 minutos.</p>
+      <h3>Retiro o entrega</h3><p>Después del pago elegí retiro en el local o DAC. Para retirar, esperá la confirmación de disponibilidad, dirección y horario; presentá el comprobante o número de pedido. Los datos definitivos del local y los plazos se confirmarán antes de operar.</p>
+      <p>Podés consultar el estado en Mis pedidos. Todo el proceso está en demostración.</p>
+    </section></template>
     <dialog aria-labelledby="panelTitle">
       <div class="panelHead">
         <h2 id="panelTitle"></h2>

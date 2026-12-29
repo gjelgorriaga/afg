@@ -157,7 +157,7 @@ class Tienda(unittest.TestCase):
         p = self.producto(self.a)
         self.carrito(self.a, p)
         self.enviar(self.a, 'checkout', permite=(401, 403))
-        self.assertEqual(self.producto(self.b, p['id'])['stock'], p['stock'])
+        self.assertEqual(self.producto(self.b, p['id'])['stock'], p['stock']-1)
 
     def test_pedido_privado(self):
         p, pedido = self.reserva()
@@ -203,18 +203,56 @@ class Tienda(unittest.TestCase):
         clientes = (self.a, self.b)
         for cliente, nombre in zip(clientes, ('ana', 'bea')):
             self.registro(cliente, nombre)
-            self.carrito(cliente, p)
         barrera = Barrier(2, timeout=10)
         def confirmar(cliente):
             token = self.estado(cliente)['csrf']
             barrera.wait()
-            return cliente.post('/api/checkout', json={}, headers={'X-CSRF-Token': token}).status_code
+            return cliente.post('/api/cart', json={'product_id':p['id'],'quantity':1}, headers={'X-CSRF-Token': token}).status_code
         with ThreadPoolExecutor(max_workers=2) as ejecutor:
             estados = sorted(ejecutor.map(confirmar, clientes))
         self.assertIn(estados[0], (200, 201))
         self.assertIn(estados[1], (400,409,422))
+        self.assertEqual(sum(len(self.estado(c)['cart']) for c in clientes), 1)
+        ganador=next(c for c in clientes if self.estado(c)['cart'])
+        self.enviar(ganador,'checkout')
         self.assertEqual(sum(len(self.estado(c)['orders']) for c in clientes), 1)
         self.assertEqual(self.producto(inicial, p['id'])['stock'], 0)
+
+    def test_carrito_restaura_stock_y_vencimiento(self):
+        p = self.producto(self.a)
+        state = self.carrito(self.a,p,2)
+        self.assertEqual(self.producto(self.b,p['id'])['stock'],p['stock']-2)
+        expires = state['cart'][0]['expires_at']
+        state = self.carrito(self.a,p,1)
+        self.assertEqual(state['cart'][0]['expires_at'],expires)
+        self.assertEqual(self.producto(self.b,p['id'])['stock'],p['stock']-1)
+        self.carrito(self.a,p,0)
+        self.assertEqual(self.producto(self.b,p['id'])['stock'],p['stock'])
+        self.carrito(self.a,p,2)
+        with sqlite3.connect(self.db) as db:
+            db.execute("UPDATE cart SET expires_at=?", (int(time.time())-1,))
+        catalog=self.b.get('/api/catalog').get_json()
+        self.assertEqual(next(x for x in catalog['products'] if x['id']==p['id'])['stock'],p['stock'])
+        self.assertFalse(self.estado(self.a)['cart'])
+
+    def test_carrito_login_y_logout(self):
+        p=self.producto(self.a)
+        first=self.carrito(self.a,p,2)
+        state=self.registro(self.a)
+        self.assertEqual(state['cart'],first['cart'])
+        self.enviar(self.a,'logout')
+        self.assertEqual(self.producto(self.b,p['id'])['stock'],p['stock'])
+
+    def test_carritos_aislados_y_datos_invalidos(self):
+        p=self.producto(self.a)
+        self.carrito(self.a,p,p['stock'])
+        self.enviar(self.b,'cart',{'product_id':p['id'],'quantity':1},permite=(409,))
+        for qty in (-1,100,"1 OR 1=1",True):
+            self.enviar(self.b,'cart',{'product_id':p['id'],'quantity':qty},permite=(400,))
+        self.carrito(self.b,p,0)
+        self.assertEqual(self.producto(self.b,p['id'])['stock'],0)
+        self.assertFalse(self.estado(self.b)['cart'])
+        self.assertEqual(self.estado(self.a)['cart'][0]['quantity'],p['stock'])
 
 
 if __name__ == '__main__':

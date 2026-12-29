@@ -84,3 +84,5 @@ Referencias de diseño de OWASP
 ## Asesorías y entregas
 
 Usar fotos y direcciones ficticias. El cliente titular y Administración pueden consultar las imágenes. La aplicación guarda las fotos recodificadas y la información del pedido en la base local. Antes de usar datos reales, definir permisos del personal, plazos de conservación y borrado, incluidos los respaldos. No compartir la carpeta instance.
+
+La reserva de carrito vence a los 15 minutos y se gestiona en transacciones SQLite. Antes de exponer la tienda a Internet, incorporar límites de reservas por identidad y origen y mecanismos contra automatización abusiva. Las sesiones anónimas pueden apartar productos durante ese plazo.

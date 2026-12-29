@@ -55,7 +55,7 @@ En Administración, Productos permite filtrar por nombre y publicación. Limpiá
 
 ## Disponibilidad y asistente
 
-El catálogo y la ficha muestran la disponibilidad sobre las fotos. La cifra corresponde a la última consulta. La reserva comienza al confirmar el pedido. El asistente flotante usa reglas locales para consultar precios, categorías, stock y preguntas frecuentes. En la ficha se puede tocar «Precio y stock» para actualizar la disponibilidad. El texto de la conversación permanece en memoria en la página y no se envía a un proveedor externo. No hay modelo generativo ni atención humana conectada. Las compras siguen siendo simuladas.
+El catálogo y la ficha muestran la disponibilidad sobre las fotos. La cifra corresponde a la última consulta. El stock se aparta al agregar cada artículo al carrito. El asistente flotante usa reglas locales para consultar precios, categorías, stock y preguntas frecuentes. En la ficha se puede tocar «Precio y stock» para actualizar la disponibilidad. El texto de la conversación permanece en memoria en la página y no se envía a un proveedor externo. No hay modelo generativo ni atención humana conectada. Las compras siguen siendo simuladas.
 
 Para verificar estas funciones con el entorno de pruebas ejecutá python asistente.py.
 
@@ -81,3 +81,8 @@ Desde Asesoramiento de interiores, ingresá con una cuenta de cliente, describí
 Tras el pago simulado, Mis pedidos permite ver y descargar una factura PDF sin validez fiscal. El PDF usa WinAnsi y sustituye caracteres incompatibles por «?». Mientras el pedido esté pagado, podés elegir o modificar el retiro en el local o el envío por DAC. Se registra la preferencia sin cotizar flete ni generar despachos.
 
 Para probar estos cambios usá `python -m unittest qa_nuevo` y, con Playwright y Chromium instalados, `python qa_estudio.py`.
+
+## Políticas y reserva de carrito
+El stock disponible se descuenta de forma transaccional al sumar unidades al carrito. Cada línea tiene 15 minutos de reserva sin extensión al editar cantidad; quitarla, cerrar sesión o vencer el plazo libera las unidades. Confirmar el pedido convierte el apartado en una reserva de pago durante otros 15 minutos, sin descontar dos veces. Al migrar una base anterior se descartan carritos antiguos, porque nunca habían descontado stock. Los pedidos se conservan.
+
+Las políticas del pie de página son propuestas pendientes de validación comercial. Los enlaces sociales están en static/index.html. El WhatsApp es provisional. Los medios de pago reales, el flete y los despachos aún no están integrados.

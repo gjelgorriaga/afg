@@ -190,7 +190,7 @@
       return say("Después del pago simulado elegí retiro en el local o envío por DAC en Mis pedidos. Flete a confirmar. No se generan despachos reales.");
     if (/devolucion/.test(q)) return say("No tengo condiciones de devolución confirmadas para esta tienda de prueba.");
     if (/comprar|reserva|pagar|pago|tarjeta/.test(q))
-      return say("Agregá el producto al carrito e ingresá a tu cuenta. Al confirmar el pedido se reserva el stock por 15 minutos. El pago es simulado. No ingreses datos de tarjeta.");
+      return say("Agregá el producto al carrito e ingresá a tu cuenta. Al agregar al carrito se aparta stock durante 15 minutos. Al confirmar tenés otros 15 minutos para pagar. El pago es simulado. No ingreses datos de tarjeta.");
     if (/^(hola|buenas)[!. ]*$/.test(q))
       return say("¡Hola! Decime qué producto buscás y te paso el precio y la disponibilidad.");
     }
@@ -206,10 +206,10 @@
         badge.classList.toggle("sold", !current?.stock);
         panel.querySelector(".hint").textContent = current ? current.category+" · "+stockLabel(current) : "No disponible";
         const buy = panel.querySelector(".cta");
-        buy.disabled = !current?.stock;
+        buy.disabled = !current || (!current.stock && !quantity(current.id));
         const price=panel.querySelector(":scope > strong");
         if(price) price.textContent=current ? money(current.price) : "Artículo retirado";
-        if (!current?.stock) buy.textContent = current ? "Agotado" : "No disponible";
+        if (!current || (!current.stock && !quantity(current.id))) buy.textContent = current ? "Agotado" : "No disponible";
         else {
           buy.textContent = atLimit(current) ? "Ver carrito" : "Agregar al carrito";
           panel.querySelector("strong").textContent = money(current.price);
