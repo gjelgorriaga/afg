@@ -1,0 +1,33 @@
+.studio-invite {display:flex;justify-content:center;background:#F9EAC6;color:#332019}
+.studio-invite button {font-weight:bold;font-size:14px;min-height:44px;padding:6px 16px}
+.studio-invite span {margin-left:10px}
+.studio-home {display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:5vw;background:#332019;color:#F9F9F0;padding:clamp(32px,6vw,96px) var(--side)}
+.studio-home .kicker {color:#F6F57C}
+.studio-home h2 {font-size:clamp(40px,5vw,78px);color:#F9EAC6;margin-top:18px}
+.studio-home p {max-width:48ch;font-size:17px}
+.studio-button,.receipt-links a {display:inline-flex;justify-content:center;align-items:center;gap:12px;background:#F6F57C;color:#332019;border:1px solid #332019;border-radius:32px;padding:11px 17px;min-height:46px;font-weight:bold}
+.studio-button:hover,.receipt-links a:hover,.studio-invite button:hover {background:#F9F9F0;color:#332019;text-decoration:underline}
+.studio-form textarea,.delivery-options textarea,.studio-response textarea {display:block;font:inherit;font-size:16px;width:100%;min-width:0;margin-top:6px;padding:12px;background:#F9F9F0;color:#332019;border:1px solid #332019;border-radius:8px;resize:vertical}
+.studio-form ::placeholder,.delivery-options ::placeholder {color:#332019;opacity:1;font-style:italic}
+.studio-form .studio-drop {padding:14px;border:1px dashed #332019;background:#F9EAC6;border-radius:12px}
+.studio-drop input {padding:8px 0;border:none;font-size:14px;background:none}
+.studio-drop input::file-selector-button {background:#332019;color:#F9F9F0;border:0;border-radius:20px;padding:10px;cursor:pointer}
+.studio-drop span {font-size:13px}
+.studio-pics {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.studio-pics img {display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px}
+.studio-case {padding:16px;background:#F9EAC6;color:#332019;border-radius:12px;overflow-wrap:anywhere;margin-bottom:12px}
+.studio-case summary,.studio-case p {padding:10px 0;white-space:pre-wrap}
+.studio-case summary {font-weight:bold;cursor:pointer}
+.studio-case .studio-pics {max-width:540px;margin-block:12px}
+.receipt {display:grid;gap:12px}
+.receipt-links {display:flex;flex-wrap:wrap;gap:8px}
+.receipt-links a {font-size:14px;flex:auto;padding-inline:10px}
+.receipt-links a:first-child {background:#332019;color:#F9F9F0}
+.delivery-options[hidden],.choice[hidden] {display:none}
+.delivery-options fieldset {border:0;padding:0;margin:0;min-width:0}
+.delivery-options legend {font-weight:bold;margin-block:8px}
+.choice {display:flex;gap:10px;align-items:center;cursor:pointer;padding:10px 0;min-height:44px}
+.choice input {width:20px;height:20px;flex:none;padding:0;margin:0;accent-color:#332019}
+.delivery-info {padding:12px;background:#F9EAC6;color:#332019;border-radius:8px;overflow-wrap:anywhere}
+@media(max-width:700px){.studio-home{grid-template-columns:1fr}.hero{min-height:clamp(255px,37svh,350px);padding-block:16px}}
+@media(max-height:460px) and (orientation:landscape){.hero{min-height:0}}

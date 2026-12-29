@@ -17,6 +17,8 @@
     <script src="/static/chat.js" defer></script>
     <link rel="stylesheet" href="/static/info.css" />
     <script src="/static/info.js" defer></script>
+    <link rel="stylesheet" href="/static/estudio.css" />
+    <script defer src="/static/estudio.js"></script>
   </head>
   <body>
     <a class="skip" href="#coleccion">Ir al catálogo</a>
@@ -60,6 +62,7 @@
         </div>
         <button id="room-look" type="button" hidden>Ideas para el living <span aria-hidden="true">↗</span></button>
       </section>
+      <div class="studio-invite"><button data-studio>Asesoramiento de interiores <span aria-hidden="true">↗</span></button></div>
       <section id="coleccion" aria-labelledby="catalog-title" tabindex="-1">
         <div class="head">
           <h2 id="catalog-title">La colección</h2>
@@ -79,6 +82,12 @@
         <p class="store-reader" id="results-count" role="status" aria-atomic="true"></p>
         <div id="grid">Cargando la colección…</div>
       </section>
+      <section class="studio-home" id="estudio">
+        <div><div class="kicker">AFG · Interiorismo y arquitectura</div>
+        <h2>Tu espacio, a tu medida.</h2></div>
+        <div><p>Contanos qué querés cambiar, cuánto pensás invertir y compartí hasta cuatro fotos. Consultá la propuesta desde tu cuenta.</p>
+        <button class="studio-button" data-studio>Solicitar asesoramiento <span aria-hidden="true">↗</span></button></div>
+      </section>
     </main>
     <footer>
       <div class="foot-intro">
@@ -87,6 +96,7 @@
       </div>
       <div class="foot-group">
         <h3>Tienda</h3>
+        <button data-studio>Asesoramiento</button>
         <a href="#coleccion">Volver a la colección</a>
         <button data-open="orders">Mis pedidos</button>
         <a href="/admin">Administración</a>
@@ -141,7 +151,7 @@
         </details>
         <details>
           <summary>¿Hay envíos o retiro en persona?</summary>
-          <p>Los pedidos son de prueba. No se coordinan envíos, retiros ni devoluciones de productos reales.</p>
+          <p>Después del pago simulado, elegí retiro en el local o envío por DAC en Mis pedidos. El flete queda a confirmar. La prueba no genera despachos, cobros ni retiros reales.</p>
         </details>
         <details>
           <summary>¿Dónde encuentro mis favoritos?</summary>

@@ -58,7 +58,7 @@ def seguimiento(p):
     badges=p.locator('.order .badge')
     assert badges.all_text_contents()==['Reservado','Pago simulado','Enviado','Entregado','Cancelado','Reserva vencida']
     for width in tamaños(p):
-        assert badges.evaluate_all("a=>new Set(a.map(x=>getComputedStyle(x).backgroundColor)).size===6")
+        assert badges.evaluate_all("a=>new Set(a.map(x=>[getComputedStyle(x).backgroundColor,getComputedStyle(x).borderStyle,getComputedStyle(x).color].join('-'))).size===6")
         assert p.locator('dialog').evaluate("e=>e.scrollWidth<=e.clientWidth")
     p.evaluate("state.orders[0].expires_at=0")
     p.wait_for_selector('.order:first-child .badge[data-status=expired]')

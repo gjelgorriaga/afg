@@ -6,7 +6,7 @@ from pathlib import Path
 def build(destino):
     root=Path(__file__).resolve().parent
     def sources():
-        for f in ('.gitignore Iniciar.cmd iniciar.sh LEEME.md SEGURIDAD.md requirements.txt windows.lock server.py test_afg.py revisar.py revisiones.csv navegador.py pantallas.csv estados.py visual.py interaccion.py fichas.py catalogo.py recorridos.py operaciones.py asistente.py qa_sql.py qa_comercio.py qa_info.py qa_integracion.py qa_cliente.py qa_gestion.py qa_asistencia.py qa_cinco.py qa_rendimiento.py ciclos_admin.py ciclos_ayuda.py ciclos_tienda.py ciclos_compra.py empaquetar.py').split():
+        for f in ('.gitignore Iniciar.cmd iniciar.sh LEEME.md SEGURIDAD.md requirements.txt windows.lock server.py factura.py qa_nuevo.py qa_estudio.py test_afg.py revisar.py revisiones.csv navegador.py pantallas.csv estados.py visual.py interaccion.py fichas.py catalogo.py recorridos.py operaciones.py asistente.py qa_sql.py qa_comercio.py qa_info.py qa_integracion.py qa_cliente.py qa_gestion.py qa_asistencia.py qa_cinco.py qa_rendimiento.py ciclos_admin.py ciclos_ayuda.py ciclos_tienda.py ciclos_compra.py empaquetar.py').split():
             yield root/f, f
         for folder,allowed in [('static',{'.css','.js','.html','.webp','.svg','.woff','.txt'}), ('evolucion',{'.md'})]:
             base=root/folder

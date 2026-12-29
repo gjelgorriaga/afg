@@ -137,7 +137,7 @@ def pedidos(admin):
     badges=admin.locator(".badge")
     assert badges.all_text_contents()==["Reservado","Pago simulado","Enviado","Entregado","Cancelado","Vencido"]
     for width in tamaños(admin):
-        assert badges.evaluate_all("a=>new Set(a.map(b=>getComputedStyle(b).backgroundColor)).size")==6
+        assert badges.evaluate_all("a=>new Set(a.map(b=>[getComputedStyle(b).backgroundColor,getComputedStyle(b).borderStyle,getComputedStyle(b).color].join('-'))).size")==6
         assert badges.evaluate_all("a=>a.every(b=>b.getBoundingClientRect().right<=innerWidth)")
     admin.reload()
     admin.wait_for_selector("#period")

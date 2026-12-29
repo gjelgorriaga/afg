@@ -80,3 +80,7 @@ Referencias de diseño de OWASP
 
 - [Prevención de inyección SQL](https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html)
 - [Integración de pasarelas](https://cheatsheetseries.owasp.org/cheatsheets/Third_Party_Payment_Gateway_Integration_Cheat_Sheet.html)
+
+## Asesorías y entregas
+
+Usar fotos y direcciones ficticias. El cliente titular y Administración pueden consultar las imágenes. La aplicación guarda las fotos recodificadas y la información del pedido en la base local. Antes de usar datos reales, definir permisos del personal, plazos de conservación y borrado, incluidos los respaldos. No compartir la carpeta instance.

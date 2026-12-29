@@ -19,6 +19,9 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from werkzeug.exceptions import HTTPException
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from factura import invoice_pdf
+
+MIB = 1024 * 1024
 BASE = Path(__file__).resolve().parent
 DATA = BASE / "instance"
 SCHEMA = """
@@ -43,6 +46,17 @@ CREATE TABLE IF NOT EXISTS cart (
 CREATE TABLE IF NOT EXISTS orders (
  id INTEGER PRIMARY KEY, uid INTEGER REFERENCES users, total INTEGER, status TEXT,
  created_at INTEGER, expires_at INTEGER, items TEXT);
+CREATE TABLE IF NOT EXISTS delivery (
+ order_id INTEGER PRIMARY KEY REFERENCES orders ON DELETE CASCADE,
+ method TEXT NOT NULL CHECK(method IN ('pickup','dac')), address TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS advice (
+ id INTEGER PRIMARY KEY, uid INTEGER NOT NULL REFERENCES users, budget INTEGER NOT NULL,
+ brief TEXT NOT NULL, consent_at INTEGER NOT NULL, reply TEXT NOT NULL DEFAULT '');
+CREATE INDEX IF NOT EXISTS advice_owner ON advice(uid,id DESC);
+CREATE TABLE IF NOT EXISTS advice_photos (
+ advice_id INTEGER NOT NULL REFERENCES advice ON DELETE CASCADE,
+ position INTEGER NOT NULL CHECK(position BETWEEN 0 AND 3), data BLOB NOT NULL,
+ PRIMARY KEY(advice_id,position));
 CREATE INDEX IF NOT EXISTS customer_orders ON orders(uid,id DESC);
 CREATE INDEX IF NOT EXISTS cart_product ON cart(product_id);
 CREATE INDEX IF NOT EXISTS due ON orders(status, expires_at);
@@ -249,9 +263,12 @@ def create_app(db_path=None):
                 abort(403, "Origen inválido.")
             if request.headers.get("Sec-Fetch-Site") in ("cross-site", "same-site"):
                 abort(403, "Origen inválido.")
-            if not action.endswith("/image") and (request.content_length or 0) > 65536:
+            if action == "advice":
+                request.max_content_length = 21*MIB
+                request.max_form_parts = 8
+            elif not action.endswith("/image") and (request.content_length or 0) > 65536:
                 abort(413)
-        elif action != "state":
+        elif action != "state" and not re.fullmatch(r"orders/[0-9]{1,12}/invoice|advice/[0-9]{1,12}/photo/[0-9]{1,3}", action):
             abort(405)
         with closing(connect(path)) as db, db:
             # Serializar las reservas incluso con varios hilos de Waitress.
@@ -270,10 +287,12 @@ def create_app(db_path=None):
                 g.sid, g.csrf, g.uid, g.role, g.email = sid, row["csrf"], row["uid"], row["role"], row["email"]
             else:
                 rotate(None)
+            if not post and action != "state":
+                return private_file(action)
             if post:
                 if action.startswith("admin/") and g.role != "admin":
                     abort(403, "Se requiere acceso de administración.")
-                if action.endswith("/image"):
+                if action == "advice" or action.endswith("/image"):
                     data = {}
                 else:
                     data = request.get_json()
@@ -412,6 +431,18 @@ def mutate(action, data):
         abort(400, "Revisá los campos del carrito.")
     if action == "checkout" and data and set(data) != {"expected_lines"}:
         abort(400, "Revisá los campos de la reserva.")
+    if action == "advice":
+        return create_advice()
+    if m := re.fullmatch(r"admin/advice/([0-9]{1,12})", action):
+        if set(data) != {"reply"}:
+            abort(400, "Revisá los campos de la respuesta.")
+        reply = required_text(data["reply"], 2000, "La respuesta")
+        if not db.execute("UPDATE advice SET reply=? WHERE id=?", (reply,int(m[1]))).rowcount:
+            abort(404)
+        audit(f"Respuesta a asesoría #{int(m[1])}")
+        return
+    if m := re.fullmatch(r"orders/([0-9]{1,12})/delivery", action):
+        return set_delivery(int(m[1]), data)
     if data and (action == "logout" or action.startswith("orders/")):
         abort(400, "Esta acción no acepta campos adicionales.")
     if action == "logout":
@@ -518,6 +549,16 @@ def save_image(pid):
     upload = request.files.get("image")
     if not upload:
         abort(400,"Falta la foto.")
+    image = normalized_image(upload)
+    token = secrets.token_hex(20)
+    db.execute("INSERT INTO images VALUES(?,?)", (token,image))
+    db.execute("UPDATE products SET image=? WHERE id=?", ("/media/"+token,pid))
+    if product["image"]:
+        db.execute("DELETE FROM images WHERE token=?", (product["image"].split("/")[-1],))
+    audit(f"Foto del producto #{pid}")
+
+
+def normalized_image(upload):
     output = io.BytesIO()
     try:
         with Image.open(upload.stream, formats=("JPEG","PNG","WEBP")) as pic:
@@ -529,12 +570,90 @@ def save_image(pid):
             photo.save(output, "JPEG", quality=88)
     except (OSError, ValueError, SyntaxError, Image.DecompressionBombError, UnidentifiedImageError):
         abort(400,"Foto inválida. Usá JPEG, PNG o WebP.")
-    token = secrets.token_hex(20)
-    db.execute("INSERT INTO images VALUES(?,?)", (token, output.getvalue()))
-    db.execute("UPDATE products SET image=? WHERE id=?", ("/media/"+token,pid))
-    if product["image"]:
-        db.execute("DELETE FROM images WHERE token=?", (product["image"].split("/")[-1],))
-    audit(f"Foto del producto #{pid}")
+    return output.getvalue()
+
+
+def required_text(text, limit, label):
+    if not valid_text(text) or not text.strip() or len(text)>limit:
+        abort(400, f"{label} requiere de 1 a {limit} caracteres.")
+    return text.strip()
+
+
+def set_delivery(order_id, data):
+    if g.role != "customer":
+        abort(403, "Ingresá con tu cuenta de cliente.")
+    row = g.db.execute("SELECT status FROM orders WHERE id=? AND uid=?", (order_id,g.uid)).fetchone()
+    if not row:
+        abort(404)
+    if row["status"] != "paid":
+        abort(409, "Elegí la entrega después del pago simulado y antes del envío.")
+    if set(data) != {"method","address"} or data["method"] not in ("pickup","dac") or not valid_text(data["address"]):
+        abort(400, "Revisá la opción de entrega.")
+    method = data["method"]
+    address = required_text(data["address"],300,"La dirección") if method=="dac" else ""
+    g.db.execute("""INSERT INTO delivery(order_id,method,address) VALUES(?,?,?)
+                    ON CONFLICT(order_id) DO UPDATE SET method=excluded.method,address=excluded.address""",
+                 (order_id,method,address))
+    audit(f"Preferencia de entrega del pedido #{order_id}")
+
+
+def create_advice():
+    if g.role != "customer":
+        abort(403, "Ingresá con tu cuenta de cliente.")
+    if request.mimetype != "multipart/form-data":
+        abort(400, "Revisá el formulario de asesoría.")
+    form = request.form
+    if set(form) != {"budget","brief","consent"} or any(len(form.getlist(k)) != 1 for k in form):
+        abort(400, "Revisá los campos de la asesoría.")
+    if form["consent"] != "yes":
+        abort(400, "Necesitamos tu consentimiento para guardar la solicitud.")
+    if not re.fullmatch(r"[0-9]{1,8}", form["budget"]):
+        abort(400, "Ingresá un presupuesto entero en pesos uruguayos.")
+    budget = integer(int(form["budget"]),1)
+    brief = required_text(form["brief"],1200,"La descripción")
+    uploads = request.files.getlist("photos")
+    if set(request.files)-{"photos"} or len(uploads)>4:
+        abort(400, "Adjuntá hasta cuatro fotos.")
+    if g.db.execute("SELECT count(*) FROM advice WHERE uid=? AND consent_at>?",(g.uid,g.now-3600)).fetchone()[0]>=20:
+        abort(429,"Llegaste al límite de consultas por hora. Intentá más tarde.")
+    uid = g.db.execute("INSERT INTO advice(uid,budget,brief,consent_at) VALUES(?,?,?,?)",
+                       (g.uid,budget,brief,g.now)).lastrowid
+    for position, upload in enumerate(uploads):
+        if not upload or upload.stream.seek(0,2)>5*MIB:
+            abort(400, "Cada foto debe pesar hasta 5 MiB.")
+        upload.stream.seek(0)
+        photo = normalized_image(upload)
+        g.db.execute("INSERT INTO advice_photos(advice_id,position,data) VALUES(?,?,?)",
+                     (uid,position,photo))
+    audit(f"Solicitud de asesoría #{uid}")
+
+
+def private_file(action):
+    if not g.uid:
+        abort(401, "Iniciá sesión.")
+    if m := re.fullmatch(r"orders/([0-9]{1,12})/invoice", action):
+        order_id = int(m[1])
+        order = g.db.execute("""SELECT id,created_at,total,items,status FROM orders
+                             WHERE id=? AND uid=?""", (order_id,g.uid)).fetchone()
+        if not order or g.role!="customer":
+            abort(404)
+        if order["status"] not in ("paid","shipped","delivered"):
+            abort(409, "La factura simulada se genera al simular el pago.")
+        # No retener el bloqueo de escritura durante la generación del archivo.
+        g.db.commit()
+        pdf = invoice_pdf(order_id, order["created_at"], order["total"], json.loads(order["items"]))
+        return send_file(io.BytesIO(pdf), mimetype="application/pdf",
+                         as_attachment=request.args.get("download")=="1",
+                         download_name=f"AFG-Factura-simulada-{order_id}.pdf")
+    m = re.fullmatch(r"advice/([0-9]{1,12})/photo/([0-9]{1,3})", action)
+    if not m:
+        abort(404)
+    photo = g.db.execute("""SELECT p.data FROM advice_photos p JOIN advice a ON a.id=p.advice_id
+                           WHERE a.id=? AND p.position=? AND (a.uid=? OR ?)""",
+                         (int(m[1]),int(m[2]),g.uid,g.role=="admin")).fetchone()
+    if not photo:
+        abort(404)
+    return send_file(io.BytesIO(photo["data"]), mimetype="image/jpeg")
 
 
 def rows(sql, args=()):
@@ -555,10 +674,18 @@ def snapshot():
     state = dict(csrf=g.csrf,user=dict(email=g.email,role=g.role) if g.uid else None,
                  products=products,cart=rows("SELECT product_id,quantity FROM cart WHERE owner=?",(owner(),)),
                  orders=history)
+    state["advice"] = rows("""SELECT a.id,u.email,a.budget,a.brief,a.reply,
+                   (SELECT count(*) FROM advice_photos p WHERE p.advice_id=a.id) photos
+                   FROM advice a JOIN users u ON u.id=a.uid WHERE a.uid=? OR ? ORDER BY a.id DESC""",
+                   (g.uid,admin)) if g.uid else []
+    preferences = rows("""SELECT d.order_id,d.method,d.address FROM delivery d JOIN orders o ON d.order_id=o.id
+                          WHERE o.uid=? OR ?""",(g.uid,admin)) if g.uid else []
+    delivery = {d.pop("order_id"):d for d in preferences}
     reserved = {}
     revenue = profit = paid = pending = 0
     for order in state["orders"]:
         # El estado de la maqueta jamás autoriza preparar un envío físico.
+        order["delivery"] = delivery.get(order["id"])
         order["payment_mode"] = "simulation"
         order["fulfillment_authorized"] = False
         items = order["items"] = json.loads(order["items"])
@@ -599,4 +726,4 @@ if __name__ == "__main__":
     print("Tienda local http://127.0.0.1:8080/ · Administración http://127.0.0.1:8080/admin")
     print("Pagos simulados. Para detener la tienda, presioná Ctrl+C.")
     Timer(1, lambda: webbrowser.open("http://127.0.0.1:8080/")).start()
-    serve(app,host="127.0.0.1", port=8080, max_request_body_size=5*1024*1024+1, max_request_header_size=32768)
+    serve(app,host="127.0.0.1", port=8080, max_request_body_size=21*MIB+1, max_request_header_size=32768)

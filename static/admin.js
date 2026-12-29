@@ -15,7 +15,7 @@ const money = (n) => "$ " + Math.round(n).toLocaleString("es-UY"),
     new Date(t * 1000).toLocaleString("es-UY", {
       timeZone: "America/Montevideo",
     });
-const sections = ["Resumen", "Productos", "Pedidos", "Clientes", "Actividad"];
+const sections = ["Resumen", "Productos", "Pedidos", "Clientes", "Actividad", "Asesorías"];
 const statuses = {
   reserved: "Reservado",
   paid: "Pago simulado",
@@ -191,7 +191,7 @@ function render() {
     (tab === 1 ? btn("＋ Nuevo producto", "add", "solid") : "") +
     '<div class="refresh">'+btn("Actualizar", "reload")+'<small>Al '+esc(refreshedAt)+'</small></div>' +
     '</div></div><p class="muted">Entorno local · Pagos simulados · Pesos uruguayos</p>' +
-    [dashboard, catalog, orders, clients, audit][tab]() +
+    [dashboard, catalog, orders, clients, audit, studioInbox][tab]() +
     "</main>";
   if (tab===1) applyProductFilter();
   if (tab===2) applyOrderQuery();
@@ -452,6 +452,7 @@ function orders() {
                 "</b></div>",
             )
             .join("") +
+          (o.delivery ? '<p class="delivery-info">'+(o.delivery.method==="dac"?"DAC · "+esc(o.delivery.address):"Retiro en el local")+'</p>' : "")+
           (o.status === "paid"
             ? btn("Simular envío", "shipped:" + o.id)
             : o.status === "shipped"
@@ -644,6 +645,14 @@ function editor(p = {}, file) {
 }
 document.addEventListener("submit", (e) => {
   e.preventDefault();
+  if(e.target.matches(".studio-response")){
+    const form=e.target, reply=form.elements.reply.value.trim();
+    if(!reply) return notice("Escribí una propuesta.");
+    return run(async()=>{
+      await api("admin/advice/"+form.dataset.id,{reply});
+      notice("Propuesta guardada. Ya está disponible en la cuenta del cliente.");
+    });
+  }
   const data = Object.fromEntries(new FormData(e.target));
   run(async () => {
     if (e.target.id === "auth") {
@@ -880,3 +889,15 @@ window.addEventListener("pageshow", (e) => {
   if (e.persisted) location.reload();
 });
 run(() => api());
+
+function studioInbox(){
+  if(!state.advice?.length) return '<p class="card">Todavía no recibiste consultas de interiorismo.</p>';
+  return state.advice.map(item=>{
+    const photos=Array.from({length:item.photos},(_,i)=>
+      '<a target="_blank" rel="noopener" href="/api/advice/'+item.id+'/photo/'+i+'"><img loading="lazy" alt="Ampliar foto '+(i+1)+'" src="/api/advice/'+item.id+'/photo/'+i+'"></a>').join("");
+    return '<section class="card studio-case"><div class="kicker">Consulta #'+item.id+' · '+(item.reply?"Respondida":"Pendiente")+
+      '</div><h2>'+esc(item.email)+'</h2><strong>Presupuesto · '+money(item.budget)+' UYU</strong><p>'+esc(item.brief)+
+      '</p><div class="studio-pics">'+photos+'</div><form class="studio-response" data-id="'+item.id+'"><label>Propuesta de interiorismo<textarea required name="reply" maxlength="2000" rows="5">'+
+      esc(item.reply)+'</textarea></label><button class="solid">'+(item.reply?"Actualizar propuesta":"Responder consulta")+'</button></form></section>';
+  }).join("");
+}

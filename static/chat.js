@@ -182,8 +182,13 @@
       suggest("Abrir mis pedidos", () => {chat.hidePopover(); actions.orders()});
       return;
     }
-    if (/envio|entrega|retiro|devolucion/.test(q))
-      return say("No tengo condiciones de envío, retiro o devolución confirmadas para esta tienda de prueba.");
+    if (/asesor|interiorismo|arquitecta/.test(q)) {
+      say("Contanos qué ambiente querés mejorar, tu presupuesto en pesos y adjuntá hasta cuatro fotos opcionales.");
+      suggest("Abrir asesoramiento",()=>{chat.hidePopover();api("state",null,studio)});return;
+    }
+    if (/envio|entrega|retiro|dac\b/.test(q))
+      return say("Después del pago simulado elegí retiro en el local o envío por DAC en Mis pedidos. Flete a confirmar. No se generan despachos reales.");
+    if (/devolucion/.test(q)) return say("No tengo condiciones de devolución confirmadas para esta tienda de prueba.");
     if (/comprar|reserva|pagar|pago|tarjeta/.test(q))
       return say("Agregá el producto al carrito e ingresá a tu cuenta. Al confirmar el pedido se reserva el stock por 15 minutos. El pago es simulado. No ingreses datos de tarjeta.");
     if (/^(hola|buenas)[!. ]*$/.test(q))

@@ -165,7 +165,9 @@ async function api(path, body, done, onError = failure) {
   try {
     const res = await fetch(
       "/api/" + path,
-      body
+      body instanceof FormData ? {
+        method:"POST", headers:{"X-CSRF-Token":state.csrf}, body
+      } : body
         ? {
             method: "POST",
             headers: {
@@ -471,7 +473,7 @@ function detail(p, navigate = true) {
   const delivery = el("details", "detail-delivery");
   delivery.append(
     el("summary", "", "Envíos y devoluciones"),
-    el("p", "", "Estás en una tienda de prueba. El pago es simulado y no se coordinan envíos, retiros ni devoluciones reales."),
+    el("p", "", "Tras el pago simulado podés elegir retiro en el local o envío por DAC. Flete a confirmar. No se realizan despachos, retiros ni devoluciones reales."),
   );
   show(
     p.name,
@@ -904,6 +906,7 @@ function account() {
     "Mi cuenta",
     el("p", "account-address", state.user.email),
     btn("Mis pedidos", orders, "cta"),
+    ...(state.user.role==="customer" ? [btn("Mis asesorías",studio,"text")] : []),
     btn("Ver carrito", cart, "text"),
     btn("Cerrar sesión", () => api("logout", {}, () => dialog.close()), "text"),
   );
@@ -948,6 +951,7 @@ function orders() {
       row.append(line);
     }
     row.append(el("strong", "order-total", "Total " + money(o.total)));
+    if (["paid","shipped","delivered"].includes(o.status)) purchaseOptions(row,o);
     if (o.status === "reserved") {
       const counter = el("div", "reservation");
       const label = el("span", "", "Tiempo para pagar");

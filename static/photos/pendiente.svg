@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 320 320">
-<rect width="320" height="320" fill="#eeeae0"/>
-<g fill="none" stroke="#48523d" stroke-width="4" stroke-linejoin="round">
+<rect width="320" height="320" fill="#F9EAC6"/>
+<g fill="none" stroke="#332019" stroke-width="4" stroke-linejoin="round">
 <rect x="119" y="112" width="82" height="68" rx="7"/>
 <circle cx="176" cy="132" r="8"/>
 <path d="M120 162l21-22 22 23 12-10 25 22"/>
 </g>
-<text y="221" x="160" fill="#364332" font-family="sans-serif" font-size="28" text-anchor="middle">Sin foto</text>
+<text y="221" x="160" fill="#332019" font-family="sans-serif" font-size="28" text-anchor="middle">Sin foto</text>
 </svg>

@@ -73,3 +73,11 @@ Al retomar el trabajo, leer evolucion/REGISTRO.md, evolucion/CAMPOS.md y evoluci
 ## Cinco revisiones con agentes
 
 Ver evolucion/REVISIONES5.md y ejecutar python qa_cinco.py con el entorno de navegador de pruebas.
+
+## Asesoramiento y entrega
+
+Desde Asesoramiento de interiores, ingresá con una cuenta de cliente, describí el ambiente e indicá un presupuesto en pesos uruguayos. Podés adjuntar hasta cuatro fotos JPG, PNG o WebP de hasta 5 MiB y 16 megapíxeles cada una. El equipo responde desde Administración → Asesorías. La respuesta aparece en Mi cuenta → Mis asesorías.
+
+Tras el pago simulado, Mis pedidos permite ver y descargar una factura PDF sin validez fiscal. El PDF usa WinAnsi y sustituye caracteres incompatibles por «?». Mientras el pedido esté pagado, podés elegir o modificar el retiro en el local o el envío por DAC. Se registra la preferencia sin cotizar flete ni generar despachos.
+
+Para probar estos cambios usá `python -m unittest qa_nuevo` y, con Playwright y Chromium instalados, `python qa_estudio.py`.
