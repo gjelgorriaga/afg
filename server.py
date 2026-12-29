@@ -152,7 +152,7 @@ def create_app(db_path=None):
     app = Flask(__name__)
     app.config.update(MAX_CONTENT_LENGTH=21*MIB+1,
                       MAX_FORM_PARTS=3,
-                      TRUSTED_HOSTS=["localhost", "127.0.0.1", "*.up.railway.app"])
+                      TRUSTED_HOSTS=["localhost", "127.0.0.1", "afg-production.up.railway.app", "*.up.railway.app"])
     path = db_path or DATA / "store.sqlite3"
     if any(k in os.environ for k in ("AFG_ADMIN_EMAIL", "AFG_ADMIN_PASSWORD", "AFG_ADMIN_TOTP")):
         email = os.environ["AFG_ADMIN_EMAIL"].lower()
