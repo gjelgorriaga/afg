@@ -11,6 +11,7 @@ import time
 import webbrowser
 from contextlib import closing
 from pathlib import Path
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 import pyotp
 import qrcode
@@ -150,6 +151,8 @@ def connect(path):
 
 def create_app(db_path=None):
     app = Flask(__name__)
+    if os.environ.get("RAILWAY_ENVIRONMENT"):
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_port=1)
     app.config.update(MAX_CONTENT_LENGTH=21*MIB+1,
                       MAX_FORM_PARTS=3,
                       TRUSTED_HOSTS=["localhost", "127.0.0.1", "afg-production.up.railway.app", "*.up.railway.app"])
